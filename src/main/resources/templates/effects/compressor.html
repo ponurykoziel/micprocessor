@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<th:block th:fragment="compressor(effectId, title)">
+    <div class="card effect-card" th:attr="data-effect-id=${effectId}">
+        <div class="card-body">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <h3 th:text="${title}">Compressor</h3>
+                <div class="actions">
+                    <button class="btn-small btn-warning effect-bypass"
+                            th:attr="data-effect-id=${effectId}">⚡ Bypass</button>
+                </div>
+            </div>
+            <div class="stack" style="gap:10px;">
+                <div class="form-group">
+                    <label>Threshold (dB)</label>
+                    <input type="range" min="-50" max="0" value="-20"
+                           th:attr="id='comp-thresh-' + ${effectId}">
+                </div>
+                <div style="display:flex;justify-content:space-between;">
+                    <span class="muted small">-50 dB</span>
+                    <span class="muted small" th:attr="id='comp-thresh-val-' + ${effectId}">-20 dB</span>
+                    <span class="muted small">0 dB</span>
+                </div>
+                <div class="form-group">
+                    <label>Ratio</label>
+                    <input type="range" min="1" max="20" value="4"
+                           th:attr="id='comp-ratio-' + ${effectId}">
+                </div>
+                <div style="display:flex;justify-content:space-between;">
+                    <span class="muted small">1:1</span>
+                    <span class="muted small" th:attr="id='comp-ratio-val-' + ${effectId}">4:1</span>
+                    <span class="muted small">20:1</span>
+                </div>
+                <div class="form-group">
+                    <label>Attack (ms)</label>
+                    <input type="range" min="0.1" max="50" value="5" step="0.1"
+                           th:attr="id='comp-attack-' + ${effectId}">
+                </div>
+                <div style="display:flex;justify-content:space-between;">
+                    <span class="muted small">0.1 ms</span>
+                    <span class="muted small" th:attr="id='comp-attack-val-' + ${effectId}">5 ms</span>
+                    <span class="muted small">50 ms</span>
+                </div>
+                <div class="form-group">
+                    <label>Release (ms)</label>
+                    <input type="range" min="10" max="1000" value="100"
+                           th:attr="id='comp-release-' + ${effectId}">
+                </div>
+                <div style="display:flex;justify-content:space-between;">
+                    <span class="muted small">10 ms</span>
+                    <span class="muted small" th:attr="id='comp-release-val-' + ${effectId}">100 ms</span>
+                    <span class="muted small">1000 ms</span>
+                </div>
+                <div class="form-group">
+                    <label>Makeup Gain (dB)</label>
+                    <input type="range" min="0" max="24" value="6"
+                           th:attr="id='comp-makeup-' + ${effectId}">
+                </div>
+                <div style="display:flex;justify-content:space-between;">
+                    <span class="muted small">0 dB</span>
+                    <span class="muted small" th:attr="id='comp-makeup-val-' + ${effectId}">6 dB</span>
+                    <span class="muted small">+24 dB</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</th:block>
+</html>

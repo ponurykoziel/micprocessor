@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<th:block th:fragment="limiter(effectId, title)">
+    <div class="card effect-card" th:attr="data-effect-id=${effectId}">
+        <div class="card-body">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <h3 th:text="${title}">Limiter</h3>
+                <div class="actions">
+                    <button class="btn-small btn-warning effect-bypass"
+                            th:attr="data-effect-id=${effectId}">⚡ Bypass</button>
+                </div>
+            </div>
+            <div class="stack" style="gap:10px;">
+                <div class="form-group">
+                    <label>Threshold (dB)</label>
+                    <input type="range" min="-30" max="0" value="-3"
+                           th:attr="id='lim-thresh-' + ${effectId}">
+                </div>
+                <div style="display:flex;justify-content:space-between;">
+                    <span class="muted small">-30 dB</span>
+                    <span class="muted small" th:attr="id='lim-thresh-val-' + ${effectId}">-3 dB</span>
+                    <span class="muted small">0 dB</span>
+                </div>
+                <div class="form-group">
+                    <label>Release (ms)</label>
+                    <input type="range" min="5" max="500" value="50"
+                           th:attr="id='lim-release-' + ${effectId}">
+                </div>
+                <div style="display:flex;justify-content:space-between;">
+                    <span class="muted small">5 ms</span>
+                    <span class="muted small" th:attr="id='lim-release-val-' + ${effectId}">50 ms</span>
+                    <span class="muted small">500 ms</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</th:block>
+</html>

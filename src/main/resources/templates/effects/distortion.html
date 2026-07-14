@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<th:block th:fragment="distortion(effectId, title)">
+    <div class="card effect-card" th:attr="data-effect-id=${effectId}">
+        <div class="card-body">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <h3 th:text="${title}">Distortion</h3>
+                <div class="actions">
+                    <button class="btn-small btn-warning effect-bypass"
+                            th:attr="data-effect-id=${effectId}">⚡ Bypass</button>
+                </div>
+            </div>
+            <div class="stack" style="gap:10px;">
+                <div class="form-group">
+                    <label>Drive</label>
+                    <input type="range" min="0" max="100" value="30"
+                           th:attr="id='dist-drive-' + ${effectId}">
+                </div>
+                <div style="display:flex;justify-content:space-between;">
+                    <span class="muted small">Clean</span>
+                    <span class="muted small" th:attr="id='dist-drive-val-' + ${effectId}">30%</span>
+                    <span class="muted small">Crunch</span>
+                </div>
+                <div class="form-group">
+                    <label>Tone</label>
+                    <input type="range" min="0" max="100" value="50"
+                           th:attr="id='dist-tone-' + ${effectId}">
+                </div>
+                <div style="display:flex;justify-content:space-between;">
+                    <span class="muted small">Dark</span>
+                    <span class="muted small" th:attr="id='dist-tone-val-' + ${effectId}">50%</span>
+                    <span class="muted small">Bright</span>
+                </div>
+                <div class="form-group">
+                    <label>Level</label>
+                    <input type="range" min="0" max="100" value="80"
+                           th:attr="id='dist-level-' + ${effectId}">
+                </div>
+                <div style="display:flex;justify-content:space-between;">
+                    <span class="muted small">0%</span>
+                    <span class="muted small" th:attr="id='dist-level-val-' + ${effectId}">80%</span>
+                    <span class="muted small">100%</span>
+                </div>
+                <div class="form-group">
+                    <label>Mode</label>
+                    <select th:attr="id='dist-mode-' + ${effectId}" style="width:100%;">
+                        <option value="soft">Soft Clip</option>
+                        <option value="hard" selected>Hard Clip</option>
+                        <option value="fold">Wave Fold</option>
+                        <option value="tube">Tube</option>
+                        <option value="fuzz">Fuzz</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+</th:block>
+</html>

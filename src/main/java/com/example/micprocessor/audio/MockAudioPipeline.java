@@ -143,4 +143,26 @@ public class MockAudioPipeline implements AudioPipeline {
     public String getFormatDescription() {
         return running.get() ? "44100 Hz / 16-bit / 1 ch / signed / LE (mock)" : null;
     }
+
+    // ── Level metering ──────────────────────────────────────────────
+
+    @Override
+    public Double getInputPeakDb() {
+        return running.get() ? -12.0 + (Math.random() - 0.5) * 6 : null;
+    }
+
+    @Override
+    public Double getInputRmsDb() {
+        return running.get() ? -18.0 + (Math.random() - 0.5) * 4 : null;
+    }
+
+    @Override
+    public Double getOutputPeakDb() {
+        return running.get() ? -12.0 + (Math.random() - 0.5) * 6 : null;
+    }
+
+    @Override
+    public Double getOutputRmsDb() {
+        return running.get() ? -18.0 + (Math.random() - 0.5) * 4 : null;
+    }
 }

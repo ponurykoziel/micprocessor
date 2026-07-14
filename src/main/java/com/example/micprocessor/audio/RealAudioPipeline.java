@@ -4,7 +4,6 @@ import org.jboss.logging.Logger;
 
 import javax.sound.sampled.*;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +21,7 @@ public class RealAudioPipeline implements AudioPipeline {
     private static final Logger LOG = Logger.getLogger(RealAudioPipeline.class);
 
     private static final int BUFFER_SIZE = 4096;
+    private static final int METER_WINDOW_SAMPLES = 22050; // ~500ms at 44.1k
 
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean muted = new AtomicBoolean(false);
@@ -40,6 +40,13 @@ public class RealAudioPipeline implements AudioPipeline {
     private Thread processingThread;
     private TargetDataLine micLine;
     private SourceDataLine speakerLine;
+
+    // ── Level metering ──────────────────────────────────────────────
+
+    private volatile double inputPeakDb = Double.NEGATIVE_INFINITY;
+    private volatile double inputRmsDb = Double.NEGATIVE_INFINITY;
+    private volatile double outputPeakDb = Double.NEGATIVE_INFINITY;
+    private volatile double outputRmsDb = Double.NEGATIVE_INFINITY;
 
     // ── Device enumeration ──────────────────────────────────────────
 
@@ -168,6 +175,10 @@ public class RealAudioPipeline implements AudioPipeline {
         }
 
         activeFormat = null;
+        inputPeakDb = Double.NEGATIVE_INFINITY;
+        inputRmsDb = Double.NEGATIVE_INFINITY;
+        outputPeakDb = Double.NEGATIVE_INFINITY;
+        outputRmsDb = Double.NEGATIVE_INFINITY;
         LOG.info("Audio pipeline stopped");
     }
 
@@ -222,6 +233,32 @@ public class RealAudioPipeline implements AudioPipeline {
                 fmt.getChannels(),
                 fmt.getEncoding() == AudioFormat.Encoding.PCM_SIGNED ? "signed" : "unsigned",
                 fmt.isBigEndian() ? "BE" : "LE");
+    }
+
+    // ── Level metering ──────────────────────────────────────────────
+
+    @Override
+    public Double getInputPeakDb() {
+        double v = inputPeakDb;
+        return Double.isInfinite(v) ? null : v;
+    }
+
+    @Override
+    public Double getInputRmsDb() {
+        double v = inputRmsDb;
+        return Double.isInfinite(v) ? null : v;
+    }
+
+    @Override
+    public Double getOutputPeakDb() {
+        double v = outputPeakDb;
+        return Double.isInfinite(v) ? null : v;
+    }
+
+    @Override
+    public Double getOutputRmsDb() {
+        double v = outputRmsDb;
+        return Double.isInfinite(v) ? null : v;
     }
 
     // ── Format negotiation ──────────────────────────────────────────
@@ -353,6 +390,13 @@ public class RealAudioPipeline implements AudioPipeline {
         short[] delayRing = new short[ringSize];
         int ringWritePos = 0;
 
+        // Metering accumulators
+        float inPeakAcc = 0;
+        double inSumSqAcc = 0;
+        float outPeakAcc = 0;
+        double outSumSqAcc = 0;
+        int meterCount = 0;
+
         while (running.get()) {
             int bytesRead = micLine.read(buffer, 0, buffer.length);
             if (bytesRead <= 0) continue;
@@ -376,6 +420,13 @@ public class RealAudioPipeline implements AudioPipeline {
                     sum += sample;
                 }
                 drySamples[i] = sum / channels;
+            }
+
+            // ── Input metering ──────────────────────────────────
+            for (int i = 0; i < frames; i++) {
+                float abs = Math.abs(drySamples[i]);
+                if (abs > inPeakAcc) inPeakAcc = abs;
+                inSumSqAcc += (double) drySamples[i] * drySamples[i];
             }
 
             float[] outSamples = new float[frames];
@@ -404,6 +455,32 @@ public class RealAudioPipeline implements AudioPipeline {
                 if (mixed < -1f) mixed = -1f;
 
                 outSamples[i] = mixed;
+            }
+
+            // ── Output metering ─────────────────────────────────
+            for (int i = 0; i < frames; i++) {
+                float abs = Math.abs(outSamples[i]);
+                if (abs > outPeakAcc) outPeakAcc = abs;
+                outSumSqAcc += (double) outSamples[i] * outSamples[i];
+            }
+
+            meterCount += frames;
+
+            // Publish metering every ~500ms
+            if (meterCount >= METER_WINDOW_SAMPLES) {
+                inputPeakDb = inPeakAcc > 0 ? 20.0 * Math.log10(inPeakAcc) : Double.NEGATIVE_INFINITY;
+                double inRms = Math.sqrt(inSumSqAcc / meterCount);
+                inputRmsDb = inRms > 0 ? 20.0 * Math.log10(inRms) : Double.NEGATIVE_INFINITY;
+
+                outputPeakDb = outPeakAcc > 0 ? 20.0 * Math.log10(outPeakAcc) : Double.NEGATIVE_INFINITY;
+                double outRms = Math.sqrt(outSumSqAcc / meterCount);
+                outputRmsDb = outRms > 0 ? 20.0 * Math.log10(outRms) : Double.NEGATIVE_INFINITY;
+
+                inPeakAcc = 0;
+                inSumSqAcc = 0;
+                outPeakAcc = 0;
+                outSumSqAcc = 0;
+                meterCount = 0;
             }
 
             byte[] outBytes = new byte[frames * channels * bytesPerSample];

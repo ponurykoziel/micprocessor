@@ -118,6 +118,10 @@ public class AudioPipelineResource {
         status.put("inputName", pipeline.getCurrentInputName() != null ? pipeline.getCurrentInputName() : "default");
         status.put("outputName", pipeline.getCurrentOutputName() != null ? pipeline.getCurrentOutputName() : "default");
         status.put("format", pipeline.getFormatDescription() != null ? pipeline.getFormatDescription() : "—");
+        status.put("inputPeakDb", pipeline.getInputPeakDb());
+        status.put("inputRmsDb", pipeline.getInputRmsDb());
+        status.put("outputPeakDb", pipeline.getOutputPeakDb());
+        status.put("outputRmsDb", pipeline.getOutputRmsDb());
         return Response.ok(status).build();
     }
 }

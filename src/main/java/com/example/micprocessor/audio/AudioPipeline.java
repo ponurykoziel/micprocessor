@@ -55,4 +55,18 @@ public interface AudioPipeline {
 
     /** Human-readable description of the active audio format, or {@code null}. */
     String getFormatDescription();
+
+    // ── Level metering ──────────────────────────────────────────────
+
+    /** Peak level in dB at the pipeline input, or {@code null} if not running. */
+    Double getInputPeakDb();
+
+    /** RMS level in dB at the pipeline input, or {@code null} if not running. */
+    Double getInputRmsDb();
+
+    /** Peak level in dB at the pipeline output, or {@code null} if not running. */
+    Double getOutputPeakDb();
+
+    /** RMS level in dB at the pipeline output, or {@code null} if not running. */
+    Double getOutputRmsDb();
 }

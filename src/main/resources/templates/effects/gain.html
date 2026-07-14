@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<th:block th:fragment="gain(effectId, title)">
+    <div class="card effect-card" th:attr="data-effect-id=${effectId}">
+        <div class="card-body">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+                <h3 th:text="${title}">Gain</h3>
+                <div class="actions">
+                    <button class="btn-small btn-warning effect-bypass"
+                            th:attr="data-effect-id=${effectId}">⚡ Bypass</button>
+                </div>
+            </div>
+            <div class="stack" style="gap:10px;">
+                <div class="form-group">
+                    <label>Gain (dB)</label>
+                    <input type="range" min="-24" max="24" value="0"
+                           th:attr="id='gain-db-' + ${effectId}">
+                </div>
+                <div style="display:flex;justify-content:space-between;">
+                    <span class="muted small">-24 dB</span>
+                    <span class="muted small" th:attr="id='gain-val-' + ${effectId}">0 dB</span>
+                    <span class="muted small">+24 dB</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</th:block>
+</html>
