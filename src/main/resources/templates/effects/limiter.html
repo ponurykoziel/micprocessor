@@ -14,7 +14,7 @@
                 <div class="form-group">
                     <label>Threshold (dB)</label>
                     <input type="range" min="-30" max="0" value="-3"
-                           th:attr="id='lim-thresh-' + ${effectId}">
+                           th:attr="id='lim-thresh-' + ${effectId}, data-key='threshold'">
                 </div>
                 <div style="display:flex;justify-content:space-between;">
                     <span class="muted small">-30 dB</span>
@@ -24,7 +24,7 @@
                 <div class="form-group">
                     <label>Release (ms)</label>
                     <input type="range" min="5" max="500" value="50"
-                           th:attr="id='lim-release-' + ${effectId}">
+                           th:attr="id='lim-release-' + ${effectId}, data-key='release'">
                 </div>
                 <div style="display:flex;justify-content:space-between;">
                     <span class="muted small">5 ms</span>

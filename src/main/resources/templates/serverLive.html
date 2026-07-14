@@ -101,7 +101,6 @@
             </div>
         </div>
     </div>
-    </div>
 
     <!-- ── Effect chain ─────────────────────────────────────────── -->
     <h2 class="section-title">Effect Chain</h2>
@@ -176,7 +175,36 @@ function toggleEffectBypass(effectId) {
     btn.textContent = bypassed ? '⚡ Bypassed' : '⚡ Bypass';
     btn.className = bypassed ? 'btn-small btn-good effect-bypass' : 'btn-small btn-warning effect-bypass';
     card.style.opacity = bypassed ? '0.5' : '1';
-    log('Effect ' + effectId + (bypassed ? ' bypassed' : ' active'), bypassed ? '#fbbf24' : '#4ade80');
+    post('/api/audio/effects/' + effectId + '/bypass', { bypass: bypassed }).then(function() {
+        log('Effect ' + effectId + (bypassed ? ' bypassed' : ' active'), bypassed ? '#fbbf24' : '#4ade80');
+    }).catch(function() {});
+}
+
+// ── Effect param posting ─────────────────────────────────────
+
+function postEffectParam(effectId, key, value) {
+    var data = {};
+    data[key] = value;
+    post('/api/audio/effects/' + effectId, data).catch(function() {});
+}
+
+function wireEffectSliders(effectId) {
+    var card = document.querySelector('.effect-card[data-effect-id="' + effectId + '"]');
+    if (!card) return;
+    card.querySelectorAll('input[type=range]').forEach(function(slider) {
+        slider.addEventListener('input', function() {
+            var key = this.getAttribute('data-key');
+            if (key) {
+                postEffectParam(effectId, key, parseFloat(this.value));
+            }
+        });
+    });
+    var modeSelect = card.querySelector('select[data-key]');
+    if (modeSelect) {
+        modeSelect.addEventListener('change', function() {
+            postEffectParam(effectId, this.getAttribute('data-key'), this.value);
+        });
+    }
 }
 
 // ── Slider value display helpers ─────────────────────────────
@@ -469,6 +497,11 @@ bindSlider('dly-mix-6', 'dly-mix-val-6', function(v) { return v + '% wet'; });
 bindSlider('gain-db-7', 'gain-val-7', function(v) { return v + ' dB'; });
 
 // ── Init ────────────────────────────────────────────────────
+
+// Wire all effect sliders to POST param changes
+[1, 2, 3, 4, 8, 5, 6, 7].forEach(function(eid) {
+    wireEffectSliders(eid);
+});
 
 setInterval(function() {
     if (!document.getElementById('btn-start').disabled) refreshStatus();

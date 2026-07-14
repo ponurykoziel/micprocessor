@@ -37,15 +37,13 @@ public class PresetResource {
         if (name == null || name.isBlank()) {
             return Response.status(422).entity(Map.of("error", "name is required")).build();
         }
+        // Save current volume + mute state; full effect chain presets come later
         Preset p = Preset.create(
                 name.trim(),
                 pipeline.getVolume(),
-                pipeline.getEffectMix(),
-                pipeline.getDelayTimeMs(),
-                pipeline.getFeedback(),
+                0, 0, 0,  // effectMix, delayTimeMs, feedback — deprecated
                 pipeline.isMuted(),
-                pipeline.isEffectOn(),
-                pipeline.isBypass()
+                true, false  // effectOn, bypass — deprecated
         );
         p.persist();
         LOG.infof("Preset saved: %s (%s)", p.name, p.id);
@@ -61,23 +59,13 @@ public class PresetResource {
             return Response.status(404).entity(Map.of("error", "Preset not found: " + id)).build();
         }
         pipeline.setVolume(p.volume);
-        pipeline.setEffectMix(p.effectMix);
-        pipeline.setDelayTimeMs(p.delayTimeMs);
-        pipeline.setFeedback(p.feedback);
         pipeline.setMuted(p.muted);
-        pipeline.setEffectOn(p.effectOn);
-        pipeline.setBypass(p.bypass);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", p.id);
         result.put("name", p.name);
         result.put("volume", p.volume);
-        result.put("effectMix", p.effectMix);
-        result.put("delayTimeMs", p.delayTimeMs);
-        result.put("feedback", p.feedback);
         result.put("muted", p.muted);
-        result.put("effectOn", p.effectOn);
-        result.put("bypass", p.bypass);
         LOG.infof("Preset applied: %s (%s)", p.name, p.id);
         return Response.ok(result).build();
     }

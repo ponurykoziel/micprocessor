@@ -14,7 +14,7 @@
                 <div class="form-group">
                     <label>Threshold (dB)</label>
                     <input type="range" min="-50" max="0" value="-20"
-                           th:attr="id='comp-thresh-' + ${effectId}">
+                           th:attr="id='comp-thresh-' + ${effectId}, data-key='threshold'">
                 </div>
                 <div style="display:flex;justify-content:space-between;">
                     <span class="muted small">-50 dB</span>
@@ -24,7 +24,7 @@
                 <div class="form-group">
                     <label>Ratio</label>
                     <input type="range" min="1" max="20" value="4"
-                           th:attr="id='comp-ratio-' + ${effectId}">
+                           th:attr="id='comp-ratio-' + ${effectId}, data-key='ratio'">
                 </div>
                 <div style="display:flex;justify-content:space-between;">
                     <span class="muted small">1:1</span>
@@ -34,7 +34,7 @@
                 <div class="form-group">
                     <label>Attack (ms)</label>
                     <input type="range" min="0.1" max="50" value="5" step="0.1"
-                           th:attr="id='comp-attack-' + ${effectId}">
+                           th:attr="id='comp-attack-' + ${effectId}, data-key='attack'">
                 </div>
                 <div style="display:flex;justify-content:space-between;">
                     <span class="muted small">0.1 ms</span>
@@ -44,7 +44,7 @@
                 <div class="form-group">
                     <label>Release (ms)</label>
                     <input type="range" min="10" max="1000" value="100"
-                           th:attr="id='comp-release-' + ${effectId}">
+                           th:attr="id='comp-release-' + ${effectId}, data-key='release'">
                 </div>
                 <div style="display:flex;justify-content:space-between;">
                     <span class="muted small">10 ms</span>
@@ -54,7 +54,7 @@
                 <div class="form-group">
                     <label>Makeup Gain (dB)</label>
                     <input type="range" min="0" max="24" value="6"
-                           th:attr="id='comp-makeup-' + ${effectId}">
+                           th:attr="id='comp-makeup-' + ${effectId}, data-key='makeup'">
                 </div>
                 <div style="display:flex;justify-content:space-between;">
                     <span class="muted small">0 dB</span>

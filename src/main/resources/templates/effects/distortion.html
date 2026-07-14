@@ -14,7 +14,7 @@
                 <div class="form-group">
                     <label>Drive</label>
                     <input type="range" min="0" max="100" value="30"
-                           th:attr="id='dist-drive-' + ${effectId}">
+                           th:attr="id='dist-drive-' + ${effectId}, data-key='drive'">
                 </div>
                 <div style="display:flex;justify-content:space-between;">
                     <span class="muted small">Clean</span>
@@ -24,7 +24,7 @@
                 <div class="form-group">
                     <label>Tone</label>
                     <input type="range" min="0" max="100" value="50"
-                           th:attr="id='dist-tone-' + ${effectId}">
+                           th:attr="id='dist-tone-' + ${effectId}, data-key='tone'">
                 </div>
                 <div style="display:flex;justify-content:space-between;">
                     <span class="muted small">Dark</span>
@@ -34,7 +34,7 @@
                 <div class="form-group">
                     <label>Level</label>
                     <input type="range" min="0" max="100" value="80"
-                           th:attr="id='dist-level-' + ${effectId}">
+                           th:attr="id='dist-level-' + ${effectId}, data-key='level'">
                 </div>
                 <div style="display:flex;justify-content:space-between;">
                     <span class="muted small">0%</span>
@@ -43,7 +43,7 @@
                 </div>
                 <div class="form-group">
                     <label>Mode</label>
-                    <select th:attr="id='dist-mode-' + ${effectId}" style="width:100%;">
+                    <select th:attr="id='dist-mode-' + ${effectId}, data-key='mode'" style="width:100%;">
                         <option value="soft">Soft Clip</option>
                         <option value="hard" selected>Hard Clip</option>
                         <option value="fold">Wave Fold</option>

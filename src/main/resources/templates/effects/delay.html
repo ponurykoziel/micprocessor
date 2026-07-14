@@ -14,7 +14,7 @@
                 <div class="form-group">
                     <label>Time (ms)</label>
                     <input type="range" min="50" max="1000" value="300"
-                           th:attr="id='dly-time-' + ${effectId}">
+                           th:attr="id='dly-time-' + ${effectId}, data-key='time'">
                 </div>
                 <div style="display:flex;justify-content:space-between;">
                     <span class="muted small">50 ms</span>
@@ -24,7 +24,7 @@
                 <div class="form-group">
                     <label>Feedback</label>
                     <input type="range" min="0" max="90" value="40"
-                           th:attr="id='dly-feedback-' + ${effectId}">
+                           th:attr="id='dly-feedback-' + ${effectId}, data-key='feedback'">
                 </div>
                 <div style="display:flex;justify-content:space-between;">
                     <span class="muted small">0%</span>
@@ -34,7 +34,7 @@
                 <div class="form-group">
                     <label>Mix (dry/wet)</label>
                     <input type="range" min="0" max="100" value="30"
-                           th:attr="id='dly-mix-' + ${effectId}">
+                           th:attr="id='dly-mix-' + ${effectId}, data-key='mix'">
                 </div>
                 <div style="display:flex;justify-content:space-between;">
                     <span class="muted small">Dry</span>

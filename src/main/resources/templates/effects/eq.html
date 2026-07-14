@@ -16,11 +16,11 @@
                     <span class="muted small" style="width:42px;text-align:right;">60</span>
                     <div class="form-group" style="flex:1;">
                         <input type="range" min="-18" max="18" value="0"
-                               th:attr="id='eq-gain-60-' + ${effectId}" title="Gain">
+                               th:attr="id='eq-gain-60-' + ${effectId}, data-key='gain-60'" title="Gain">
                     </div>
                     <div class="form-group" style="flex:1;">
                         <input type="range" min="0.1" max="10" value="1.0" step="0.1"
-                               th:attr="id='eq-q-60-' + ${effectId}" title="Q">
+                               th:attr="id='eq-q-60-' + ${effectId}, data-key='q-60'" title="Q">
                     </div>
                 </div>
                 <!-- Band: 200 Hz -->
@@ -28,11 +28,11 @@
                     <span class="muted small" style="width:42px;text-align:right;">200</span>
                     <div class="form-group" style="flex:1;">
                         <input type="range" min="-18" max="18" value="0"
-                               th:attr="id='eq-gain-200-' + ${effectId}">
+                               th:attr="id='eq-gain-200-' + ${effectId}, data-key='gain-200'">
                     </div>
                     <div class="form-group" style="flex:1;">
                         <input type="range" min="0.1" max="10" value="1.0" step="0.1"
-                               th:attr="id='eq-q-200-' + ${effectId}">
+                               th:attr="id='eq-q-200-' + ${effectId}, data-key='q-200'">
                     </div>
                 </div>
                 <!-- Band: 500 Hz -->
@@ -40,11 +40,11 @@
                     <span class="muted small" style="width:42px;text-align:right;">500</span>
                     <div class="form-group" style="flex:1;">
                         <input type="range" min="-18" max="18" value="0"
-                               th:attr="id='eq-gain-500-' + ${effectId}">
+                               th:attr="id='eq-gain-500-' + ${effectId}, data-key='gain-500'">
                     </div>
                     <div class="form-group" style="flex:1;">
                         <input type="range" min="0.1" max="10" value="1.0" step="0.1"
-                               th:attr="id='eq-q-500-' + ${effectId}">
+                               th:attr="id='eq-q-500-' + ${effectId}, data-key='q-500'">
                     </div>
                 </div>
                 <!-- Band: 1000 Hz -->
@@ -52,11 +52,11 @@
                     <span class="muted small" style="width:42px;text-align:right;">1k</span>
                     <div class="form-group" style="flex:1;">
                         <input type="range" min="-18" max="18" value="0"
-                               th:attr="id='eq-gain-1000-' + ${effectId}">
+                               th:attr="id='eq-gain-1000-' + ${effectId}, data-key='gain-1000'">
                     </div>
                     <div class="form-group" style="flex:1;">
                         <input type="range" min="0.1" max="10" value="1.0" step="0.1"
-                               th:attr="id='eq-q-1000-' + ${effectId}">
+                               th:attr="id='eq-q-1000-' + ${effectId}, data-key='q-1000'">
                     </div>
                 </div>
                 <!-- Band: 2000 Hz -->
@@ -64,11 +64,11 @@
                     <span class="muted small" style="width:42px;text-align:right;">2k</span>
                     <div class="form-group" style="flex:1;">
                         <input type="range" min="-18" max="18" value="0"
-                               th:attr="id='eq-gain-2000-' + ${effectId}">
+                               th:attr="id='eq-gain-2000-' + ${effectId}, data-key='gain-2000'">
                     </div>
                     <div class="form-group" style="flex:1;">
                         <input type="range" min="0.1" max="10" value="1.0" step="0.1"
-                               th:attr="id='eq-q-2000-' + ${effectId}">
+                               th:attr="id='eq-q-2000-' + ${effectId}, data-key='q-2000'">
                     </div>
                 </div>
                 <!-- Band: 4000 Hz -->
@@ -76,11 +76,11 @@
                     <span class="muted small" style="width:42px;text-align:right;">4k</span>
                     <div class="form-group" style="flex:1;">
                         <input type="range" min="-18" max="18" value="0"
-                               th:attr="id='eq-gain-4000-' + ${effectId}">
+                               th:attr="id='eq-gain-4000-' + ${effectId}, data-key='gain-4000'">
                     </div>
                     <div class="form-group" style="flex:1;">
                         <input type="range" min="0.1" max="10" value="1.0" step="0.1"
-                               th:attr="id='eq-q-4000-' + ${effectId}">
+                               th:attr="id='eq-q-4000-' + ${effectId}, data-key='q-4000'">
                     </div>
                 </div>
                 <!-- Band: 8000 Hz -->
@@ -88,11 +88,11 @@
                     <span class="muted small" style="width:42px;text-align:right;">8k</span>
                     <div class="form-group" style="flex:1;">
                         <input type="range" min="-18" max="18" value="0"
-                               th:attr="id='eq-gain-8000-' + ${effectId}">
+                               th:attr="id='eq-gain-8000-' + ${effectId}, data-key='gain-8000'">
                     </div>
                     <div class="form-group" style="flex:1;">
                         <input type="range" min="0.1" max="10" value="1.0" step="0.1"
-                               th:attr="id='eq-q-8000-' + ${effectId}">
+                               th:attr="id='eq-q-8000-' + ${effectId}, data-key='q-8000'">
                     </div>
                 </div>
                 <!-- Band: 12000 Hz -->
@@ -100,11 +100,11 @@
                     <span class="muted small" style="width:42px;text-align:right;">12k</span>
                     <div class="form-group" style="flex:1;">
                         <input type="range" min="-18" max="18" value="0"
-                               th:attr="id='eq-gain-12000-' + ${effectId}">
+                               th:attr="id='eq-gain-12000-' + ${effectId}, data-key='gain-12000'">
                     </div>
                     <div class="form-group" style="flex:1;">
                         <input type="range" min="0.1" max="10" value="1.0" step="0.1"
-                               th:attr="id='eq-q-12000-' + ${effectId}">
+                               th:attr="id='eq-q-12000-' + ${effectId}, data-key='q-12000'">
                     </div>
                 </div>
             </div>

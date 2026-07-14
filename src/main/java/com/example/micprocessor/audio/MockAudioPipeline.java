@@ -2,19 +2,12 @@ package com.example.micprocessor.audio;
 
 import org.jboss.logging.Logger;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Mock audio pipeline for development and testing.
- * <p>
- * Returns fake device lists, stores parameters in memory, and simulates
- * start/stop without touching any audio hardware. The frontend works
- * identically regardless of which implementation is active.
- * </p>
  */
 public class MockAudioPipeline implements AudioPipeline {
 
@@ -22,147 +15,128 @@ public class MockAudioPipeline implements AudioPipeline {
 
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean muted = new AtomicBoolean(false);
-    private final AtomicBoolean effectOn = new AtomicBoolean(true);
-    private final AtomicBoolean bypass = new AtomicBoolean(false);
-
     private volatile double volume = 1.0;
-    private volatile double effectMix = 0.3;
-    private volatile double delayTimeMs = 300;
-    private volatile double feedback = 0.4;
-
     private volatile String currentInputName;
     private volatile String currentOutputName;
 
-    // ── Device enumeration ──────────────────────────────────────────
+    private final Map<Integer, AudioEffect> effects = new ConcurrentHashMap<>();
+    private final List<Integer> chainOrder = new ArrayList<>();
 
     @Override
     public List<Map<String, String>> listInputDevices() {
-        LOG.info("Mock: enumerating input devices");
         List<Map<String, String>> devices = new ArrayList<>();
-
         Map<String, String> d1 = new LinkedHashMap<>();
         d1.put("name", "Mock Microphone 1");
         d1.put("description", "Virtual input device (mock)");
         d1.put("vendor", "MicProcessor Mock");
         devices.add(d1);
-
         Map<String, String> d2 = new LinkedHashMap<>();
         d2.put("name", "Mock Microphone 2");
         d2.put("description", "Secondary virtual input (mock)");
         d2.put("vendor", "MicProcessor Mock");
         devices.add(d2);
-
         return devices;
     }
 
     @Override
     public List<Map<String, String>> listOutputDevices() {
-        LOG.info("Mock: enumerating output devices");
         List<Map<String, String>> devices = new ArrayList<>();
-
         Map<String, String> d1 = new LinkedHashMap<>();
         d1.put("name", "Mock Speakers 1");
         d1.put("description", "Virtual output device (mock)");
         d1.put("vendor", "MicProcessor Mock");
         devices.add(d1);
-
         Map<String, String> d2 = new LinkedHashMap<>();
         d2.put("name", "Mock Speakers 2");
         d2.put("description", "Secondary virtual output (mock)");
         d2.put("vendor", "MicProcessor Mock");
         devices.add(d2);
-
         return devices;
     }
 
-    // ── Pipeline lifecycle ──────────────────────────────────────────
-
     @Override
     public void start(String inputName, String outputName) {
-        if (running.get()) {
-            LOG.info("Mock: start requested but already running");
-            return;
-        }
+        if (running.get()) return;
         this.currentInputName = inputName;
         this.currentOutputName = outputName;
+        buildChain();
         running.set(true);
-        LOG.infof("Mock: pipeline started. Input: %s, Output: %s",
-                inputName != null ? inputName : "default",
-                outputName != null ? outputName : "default");
+        LOG.infof("Mock: pipeline started. Input: %s, Output: %s", inputName, outputName);
+    }
+
+    private void buildChain() {
+        effects.clear();
+        chainOrder.clear();
+        int[] ids = {1, 2, 3, 4, 8, 5, 6, 7};
+        for (int id : ids) {
+            AudioEffect fx = createEffect(id);
+            if (fx != null) {
+                effects.put(id, fx);
+                chainOrder.add(id);
+            }
+        }
+    }
+
+    private AudioEffect createEffect(int effectId) {
+        switch (effectId) {
+            case 1:  return new EqEffect();
+            case 2:  return new GainEffect();
+            case 3:  return new DistortionEffect();
+            case 4:  return new CompressorEffect();
+            case 8:  return new CompressorEffect();
+            case 5:  return new LimiterEffect();
+            case 6:  return new DelayEffect();
+            case 7:  return new GainEffect();
+            default: return null;
+        }
     }
 
     @Override
     public void stop() {
-        if (!running.get()) return;
         running.set(false);
+        effects.clear();
+        chainOrder.clear();
         LOG.info("Mock: pipeline stopped");
     }
 
-    @Override
-    public boolean isRunning() {
-        return running.get();
-    }
+    @Override public boolean isRunning() { return running.get(); }
+    @Override public void setVolume(double v) { this.volume = Math.max(0, v); }
+    @Override public void setMuted(boolean m) { this.muted.set(m); }
+    @Override public double getVolume() { return volume; }
+    @Override public boolean isMuted() { return muted.get(); }
+    @Override public String getCurrentInputName() { return currentInputName; }
+    @Override public String getCurrentOutputName() { return currentOutputName; }
+    @Override public String getFormatDescription() { return running.get() ? "44100 Hz / 16-bit / 1 ch / signed / LE (mock)" : null; }
 
-    // ── Parameter setters ───────────────────────────────────────────
-
-    @Override
-    public void setVolume(double v) { this.volume = Math.max(0, v); }
-    @Override
-    public void setEffectMix(double v) { this.effectMix = Math.max(0, Math.min(1, v)); }
-    @Override
-    public void setDelayTimeMs(double v) { this.delayTimeMs = Math.max(50, Math.min(1000, v)); }
-    @Override
-    public void setFeedback(double v) { this.feedback = Math.max(0, Math.min(0.9, v)); }
-    @Override
-    public void setMuted(boolean m) { this.muted.set(m); }
-    @Override
-    public void setEffectOn(boolean e) { this.effectOn.set(e); }
-    @Override
-    public void setBypass(boolean b) { this.bypass.set(b); }
+    @Override public Double getInputPeakDb() { return running.get() ? -12.0 + (Math.random() - 0.5) * 6 : null; }
+    @Override public Double getInputRmsDb() { return running.get() ? -18.0 + (Math.random() - 0.5) * 4 : null; }
+    @Override public Double getOutputPeakDb() { return running.get() ? -12.0 + (Math.random() - 0.5) * 6 : null; }
+    @Override public Double getOutputRmsDb() { return running.get() ? -18.0 + (Math.random() - 0.5) * 4 : null; }
 
     @Override
-    public double getVolume() { return volume; }
-    @Override
-    public double getEffectMix() { return effectMix; }
-    @Override
-    public double getDelayTimeMs() { return delayTimeMs; }
-    @Override
-    public double getFeedback() { return feedback; }
-    @Override
-    public boolean isMuted() { return muted.get(); }
-    @Override
-    public boolean isEffectOn() { return effectOn.get(); }
-    @Override
-    public boolean isBypass() { return bypass.get(); }
-    @Override
-    public String getCurrentInputName() { return currentInputName; }
-    @Override
-    public String getCurrentOutputName() { return currentOutputName; }
-
-    @Override
-    public String getFormatDescription() {
-        return running.get() ? "44100 Hz / 16-bit / 1 ch / signed / LE (mock)" : null;
-    }
-
-    // ── Level metering ──────────────────────────────────────────────
-
-    @Override
-    public Double getInputPeakDb() {
-        return running.get() ? -12.0 + (Math.random() - 0.5) * 6 : null;
+    public void setEffectParam(int effectId, String key, double value) {
+        AudioEffect fx = effects.get(effectId);
+        if (fx != null) fx.setParam(key, value);
     }
 
     @Override
-    public Double getInputRmsDb() {
-        return running.get() ? -18.0 + (Math.random() - 0.5) * 4 : null;
+    public void setEffectBypass(int effectId, boolean bypass) {
+        AudioEffect fx = effects.get(effectId);
+        if (fx != null) fx.setBypass(bypass);
     }
 
     @Override
-    public Double getOutputPeakDb() {
-        return running.get() ? -12.0 + (Math.random() - 0.5) * 6 : null;
-    }
-
-    @Override
-    public Double getOutputRmsDb() {
-        return running.get() ? -18.0 + (Math.random() - 0.5) * 4 : null;
+    public Map<Integer, Map<String, Object>> getEffectStates() {
+        Map<Integer, Map<String, Object>> result = new LinkedHashMap<>();
+        for (int id : chainOrder) {
+            AudioEffect fx = effects.get(id);
+            if (fx != null) {
+                Map<String, Object> state = new LinkedHashMap<>();
+                state.put("bypassed", fx.isBypassed());
+                state.put("params", fx.getParams());
+                result.put(id, state);
+            }
+        }
+        return result;
     }
 }
