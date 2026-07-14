@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(title='JVM Mode', activePath='/ui/server-live', content=~{::#page-content})}">
+<body>
+<div id="page-content">
+    <h1 class="page-title">JVM Mode</h1>
+    <p class="page-subtitle">Mic → Server Java → Speakers. Processing on the JVM, controlled from the browser.</p>
+
+    <div class="grid grid-2" style="margin-bottom: 20px;">
+        <div class="card">
+            <div class="card-body">
+                <h3>Controls</h3>
+                <div class="stack" style="gap: 12px;">
+                    <div class="form-group">
+                        <label for="input-device">Input Device</label>
+                        <select id="input-device">
+                            <option value="">Click Scan Devices</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="output-device">Output Device</label>
+                        <select id="output-device">
+                            <option value="">Click Scan Devices</option>
+                        </select>
+                    </div>
+                    <div class="actions">
+                        <button id="btn-scan" class="btn">🔍 Scan Devices</button>
+                    </div>
+                    <div class="actions">
+                        <button id="btn-start" class="btn btn-primary">▶ Start Pipeline</button>
+                        <button id="btn-stop" class="btn btn-danger" disabled>⏹ Stop</button>
+                    </div>
+                    <div class="form-group">
+                        <label for="volume">Volume</label>
+                        <input type="range" id="volume" min="0" max="200" value="100">
+                    </div>
+                    <div class="form-group">
+                        <label for="effect-mix">Effect Mix (dry/wet)</label>
+                        <input type="range" id="effect-mix" min="0" max="100" value="30">
+                    </div>
+                    <div class="form-group">
+                        <label for="delay-time">Delay Time (ms)</label>
+                        <input type="range" id="delay-time" min="50" max="1000" value="300">
+                    </div>
+                    <div class="form-group">
+                        <label for="feedback">Delay Feedback</label>
+                        <input type="range" id="feedback" min="0" max="90" value="40">
+                    </div>
+                    <div class="actions">
+                        <button id="btn-mute" class="btn btn-warning">🔇 Mute</button>
+                        <button id="btn-effect" class="btn btn-good">✨ Effect On</button>
+                        <button id="btn-bypass" class="btn btn-warning">⚡ Bypass Off</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-body">
+                <h3>Status</h3>
+                <div id="status-box" class="stack" style="gap:8px;">
+                    <div><span class="detail-label">Pipeline</span> <span id="pipeline-status" class="detail-value">Off</span></div>
+                    <div><span class="detail-label">Format</span> <span id="status-format" class="detail-value">—</span></div>
+                    <div><span class="detail-label">Input</span> <span id="status-input" class="detail-value">—</span></div>
+                    <div><span class="detail-label">Output</span> <span id="status-output" class="detail-value">—</span></div>
+                    <div><span class="detail-label">Volume</span> <span id="status-volume" class="detail-value">1.00</span></div>
+                    <div><span class="detail-label">Effect Mix</span> <span id="status-mix" class="detail-value">0.30</span></div>
+                    <div><span class="detail-label">Delay</span> <span id="status-delay" class="detail-value">300 ms</span></div>
+                    <div><span class="detail-label">Feedback</span> <span id="status-feedback" class="detail-value">0.40</span></div>
+                    <div><span class="detail-label">Muted</span> <span id="status-muted" class="detail-value">No</span></div>
+                    <div><span class="detail-label">Effect</span> <span id="status-effect" class="detail-value">On</span></div>
+                    <div><span class="detail-label">Bypass</span> <span id="status-bypass" class="detail-value">Off</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Presets ──────────────────────────────────────────────── -->
+    <div class="card" style="margin-bottom: 16px;">
+        <div class="card-body">
+            <h3>Presets</h3>
+            <div class="actions" style="margin-bottom: 12px;">
+                <input type="text" id="preset-name" placeholder="Preset name" style="width:180px;">
+                <button id="btn-save-preset" class="btn btn-primary">💾 Save Current</button>
+            </div>
+            <div id="presets-list" class="status-box">Loading…</div>
+        </div>
+    </div>
+
+    <div class="card" style="margin-top: 16px;">
+        <div class="card-body">
+            <h3>Log</h3>
+            <div id="log" style="background:#0c1016; border-radius:8px; padding:10px 14px; max-height:300px; overflow-y:auto; font-family:monospace; font-size:12px; line-height:1.6; color:#8899aa;"></div>
+        </div>
+    </div>
+
+<script>
+var muted = false;
+var effectOn = true;
+var bypass = false;
+
+function esc(s) { return s ? s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : ''; }
+
+function log(msg, color) {
+    var el = document.getElementById('log');
+    if (!el) return;
+    var line = document.createElement('div');
+    line.textContent = new Date().toLocaleTimeString() + '  ' + msg;
+    if (color) line.style.color = color;
+    el.appendChild(line);
+    el.scrollTop = el.scrollHeight;
+}
+
+function post(path, data) {
+    var body = new URLSearchParams();
+    for (var k in data) { body.append(k, data[k]); }
+    return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body })
+        .then(function(r) {
+            log('  POST ' + path + ' → HTTP ' + r.status, r.ok ? '#4ade80' : '#f87171');
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        });
+}
+
+// ── Presets ─────────────────────────────────────────────────
+
+function refreshPresets() {
+    fetch('/api/presets')
+        .then(function(r) { return r.json(); })
+        .then(function(presets) {
+            var el = document.getElementById('presets-list');
+            if (!presets || presets.length === 0) {
+                el.innerHTML = '<div class="muted small">No presets saved yet.</div>';
+                return;
+            }
+            var html = '<div class="stack" style="gap:6px;">';
+            presets.forEach(function(p) {
+                html += '<div style="display:flex;justify-content:space-between;align-items:center;background:var(--panel-2);border-radius:8px;padding:8px 12px;">'
+                    + '<div>'
+                    + '<strong>' + esc(p.name) + '</strong>'
+                    + '<span class="muted small" style="margin-left:10px;">'
+                    + 'Vol:' + p.volume.toFixed(2) + ' '
+                    + 'Mix:' + p.effectMix.toFixed(2) + ' '
+                    + 'Dly:' + p.delayTimeMs.toFixed(0) + 'ms '
+                    + 'Fbk:' + p.feedback.toFixed(2)
+                    + (p.muted ? ' 🔇' : '')
+                    + (!p.effectOn ? ' ✨off' : '')
+                    + (p.bypass ? ' ⚡' : '')
+                    + '</span>'
+                    + '</div>'
+                    + '<div class="actions">'
+                    + '<button class="btn-small btn-primary preset-load" data-preset-id="' + esc(p.id) + '">Load</button>'
+                    + '<button class="btn-small btn-danger preset-delete" data-preset-id="' + esc(p.id) + '">✕</button>'
+                    + '</div>'
+                    + '</div>';
+            });
+            html += '</div>';
+            el.innerHTML = html;
+
+            el.querySelectorAll('.preset-load').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    applyPreset(this.getAttribute('data-preset-id'));
+                });
+            });
+            el.querySelectorAll('.preset-delete').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    deletePreset(this.getAttribute('data-preset-id'));
+                });
+            });
+        })
+        .catch(function(err) {
+            log('Failed to load presets: ' + err.message, '#f87171');
+        });
+}
+
+function savePreset() {
+    var name = document.getElementById('preset-name').value.trim();
+    if (!name) { log('Please enter a preset name', '#fbbf24'); return; }
+    post('/api/presets', { name: name }).then(function() {
+        document.getElementById('preset-name').value = '';
+        log('Preset saved: ' + name, '#4ade80');
+        refreshPresets();
+    }).catch(function() {});
+}
+
+function applyPreset(id) {
+    post('/api/presets/' + id + '/apply', {}).then(function(d) {
+        document.getElementById('volume').value = Math.round(d.volume * 100);
+        document.getElementById('effect-mix').value = Math.round(d.effectMix * 100);
+        document.getElementById('delay-time').value = Math.round(d.delayTimeMs);
+        document.getElementById('feedback').value = Math.round(d.feedback * 100);
+
+        muted = d.muted;
+        effectOn = d.effectOn;
+        bypass = d.bypass;
+
+        document.getElementById('btn-mute').textContent = muted ? '🔊 Unmute' : '🔇 Mute';
+        document.getElementById('btn-effect').textContent = effectOn ? '✨ Effect On' : '✨ Effect Off';
+        document.getElementById('btn-effect').className = effectOn ? 'btn btn-good' : 'btn btn-warning';
+        document.getElementById('btn-bypass').textContent = bypass ? '⚡ Bypass On' : '⚡ Bypass Off';
+        document.getElementById('btn-bypass').className = bypass ? 'btn btn-good' : 'btn btn-warning';
+
+        document.getElementById('status-volume').textContent = d.volume.toFixed(2);
+        document.getElementById('status-mix').textContent = d.effectMix.toFixed(2);
+        document.getElementById('status-delay').textContent = d.delayTimeMs.toFixed(0) + ' ms';
+        document.getElementById('status-feedback').textContent = d.feedback.toFixed(2);
+        document.getElementById('status-muted').textContent = d.muted ? 'Yes' : 'No';
+        document.getElementById('status-effect').textContent = d.effectOn ? 'On' : 'Off';
+        document.getElementById('status-bypass').textContent = d.bypass ? 'On' : 'Off';
+
+        log('Preset loaded: ' + d.name, '#4ade80');
+    }).catch(function() {});
+}
+
+function deletePreset(id) {
+    if (!confirm('Delete this preset?')) return;
+    post('/api/presets/' + id + '/delete', {}).then(function() {
+        log('Preset deleted', '#fbbf24');
+        refreshPresets();
+    }).catch(function() {});
+}
+
+// ── Devices ─────────────────────────────────────────────────
+
+function populateDevices() {
+    log('Scanning devices…', '#fbbf24');
+    document.getElementById('input-device').innerHTML = '<option value="">Scanning…</option>';
+    document.getElementById('output-device').innerHTML = '<option value="">Scanning…</option>';
+
+    fetch('/api/audio/devices')
+        .then(function(r) {
+            log('  GET /api/audio/devices → HTTP ' + r.status, r.ok ? '#4ade80' : '#f87171');
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        })
+        .then(function(data) {
+            var inputSelect = document.getElementById('input-device');
+            var outputSelect = document.getElementById('output-device');
+            if (!inputSelect || !outputSelect) return;
+
+            var prevInput = inputSelect.value;
+            var prevOutput = outputSelect.value;
+
+            inputSelect.innerHTML = '<option value="">Default</option>';
+            outputSelect.innerHTML = '<option value="">Default</option>';
+
+            (data.inputs || []).forEach(function(d) {
+                var opt = document.createElement('option');
+                opt.value = d.name;
+                opt.textContent = d.description || d.name;
+                if (d.name === prevInput) opt.selected = true;
+                inputSelect.appendChild(opt);
+            });
+
+            (data.outputs || []).forEach(function(d) {
+                var opt = document.createElement('option');
+                opt.value = d.name;
+                opt.textContent = d.description || d.name;
+                if (d.name === prevOutput) opt.selected = true;
+                outputSelect.appendChild(opt);
+            });
+
+            log('  Inputs: ' + (data.inputs || []).length + ', Outputs: ' + (data.outputs || []).length, '#4ade80');
+
+            if ((data.inputs || []).length === 0) {
+                inputSelect.innerHTML = '<option value="">No input devices found</option>';
+            }
+            if ((data.outputs || []).length === 0) {
+                outputSelect.innerHTML = '<option value="">No output devices found</option>';
+            }
+        })
+        .catch(function(err) {
+            log('Device scan failed: ' + err.message, '#f87171');
+            var inputSelect = document.getElementById('input-device');
+            var outputSelect = document.getElementById('output-device');
+            if (inputSelect) inputSelect.innerHTML = '<option value="">Error loading devices</option>';
+            if (outputSelect) outputSelect.innerHTML = '<option value="">Error loading devices</option>';
+        });
+}
+
+// ── Pipeline ────────────────────────────────────────────────
+
+function startPipeline() {
+    var inputName = (document.getElementById('input-device') || {}).value || null;
+    var outputName = (document.getElementById('output-device') || {}).value || null;
+    post('/api/audio/start', { inputName: inputName || '', outputName: outputName || '' }).then(function(data) {
+        if (data.status === 'started' || data.status === 'already-running') {
+            document.getElementById('btn-start').disabled = true;
+            document.getElementById('btn-stop').disabled = false;
+            document.getElementById('pipeline-status').textContent = 'Running';
+            refreshStatus();
+        }
+    }).catch(function() {});
+}
+
+function stopPipeline() {
+    post('/api/audio/stop', {}).then(function() {
+        document.getElementById('btn-start').disabled = false;
+        document.getElementById('btn-stop').disabled = true;
+        document.getElementById('pipeline-status').textContent = 'Off';
+    }).catch(function() {});
+}
+
+function setVolume(val) {
+    post('/api/audio/volume', { value: val }).then(function(d) {
+        document.getElementById('status-volume').textContent = d.volume.toFixed(2);
+    }).catch(function() {});
+}
+
+function setEffectMix(val) {
+    post('/api/audio/effect-mix', { value: val }).then(function(d) {
+        document.getElementById('status-mix').textContent = d.effectMix.toFixed(2);
+    }).catch(function() {});
+}
+
+function setDelayTime(val) {
+    post('/api/audio/delay-time', { value: val }).then(function(d) {
+        document.getElementById('status-delay').textContent = d.delayTimeMs.toFixed(0) + ' ms';
+    }).catch(function() {});
+}
+
+function setFeedback(val) {
+    post('/api/audio/feedback', { value: val }).then(function(d) {
+        document.getElementById('status-feedback').textContent = d.feedback.toFixed(2);
+    }).catch(function() {});
+}
+
+function toggleMute() {
+    muted = !muted;
+    post('/api/audio/mute', { muted: muted }).then(function(d) {
+        document.getElementById('btn-mute').textContent = muted ? '🔊 Unmute' : '🔇 Mute';
+        document.getElementById('status-muted').textContent = muted ? 'Yes' : 'No';
+    }).catch(function() {});
+}
+
+function toggleEffect() {
+    effectOn = !effectOn;
+    post('/api/audio/effect-toggle', { on: effectOn }).then(function(d) {
+        document.getElementById('btn-effect').textContent = effectOn ? '✨ Effect On' : '✨ Effect Off';
+        document.getElementById('btn-effect').className = effectOn ? 'btn btn-good' : 'btn btn-warning';
+        document.getElementById('status-effect').textContent = effectOn ? 'On' : 'Off';
+    }).catch(function() {});
+}
+
+function toggleBypass() {
+    bypass = !bypass;
+    post('/api/audio/bypass', { bypass: bypass }).then(function(d) {
+        document.getElementById('btn-bypass').textContent = bypass ? '⚡ Bypass On' : '⚡ Bypass Off';
+        document.getElementById('btn-bypass').className = bypass ? 'btn btn-good' : 'btn btn-warning';
+        document.getElementById('status-bypass').textContent = bypass ? 'On' : 'Off';
+    }).catch(function() {});
+}
+
+function refreshStatus() {
+    fetch('/api/audio/status').then(function(r) { return r.json(); }).then(function(d) {
+        document.getElementById('pipeline-status').textContent = d.running ? 'Running' : 'Off';
+        document.getElementById('status-format').textContent = d.format || '—';
+        document.getElementById('status-input').textContent = d.inputName || 'default';
+        document.getElementById('status-output').textContent = d.outputName || 'default';
+        document.getElementById('status-volume').textContent = d.volume.toFixed(2);
+        document.getElementById('status-mix').textContent = d.effectMix.toFixed(2);
+        document.getElementById('status-delay').textContent = d.delayTimeMs.toFixed(0) + ' ms';
+        document.getElementById('status-feedback').textContent = d.feedback.toFixed(2);
+        document.getElementById('status-muted').textContent = d.muted ? 'Yes' : 'No';
+        document.getElementById('status-effect').textContent = d.effectOn ? 'On' : 'Off';
+        document.getElementById('status-bypass').textContent = d.bypass ? 'On' : 'Off';
+        if (d.running) {
+            document.getElementById('btn-start').disabled = true;
+            document.getElementById('btn-stop').disabled = false;
+        }
+    }).catch(function() {});
+}
+
+// ── Event wiring ────────────────────────────────────────────
+
+document.getElementById('btn-scan').addEventListener('click', populateDevices);
+document.getElementById('btn-start').addEventListener('click', startPipeline);
+document.getElementById('btn-stop').addEventListener('click', stopPipeline);
+document.getElementById('btn-mute').addEventListener('click', toggleMute);
+document.getElementById('btn-effect').addEventListener('click', toggleEffect);
+document.getElementById('btn-bypass').addEventListener('click', toggleBypass);
+document.getElementById('btn-save-preset').addEventListener('click', savePreset);
+
+document.getElementById('volume').addEventListener('input', function() { setVolume(this.value); });
+document.getElementById('effect-mix').addEventListener('input', function() { setEffectMix(this.value); });
+document.getElementById('delay-time').addEventListener('input', function() { setDelayTime(this.value); });
+document.getElementById('feedback').addEventListener('input', function() { setFeedback(this.value); });
+
+setInterval(function() {
+    if (!document.getElementById('btn-start').disabled) refreshStatus();
+}, 2000);
+
+// ── Init ────────────────────────────────────────────────────
+
+refreshPresets();
+log('Page ready. Click Scan Devices to begin.', '#fbbf24');
+</script>
+
+</div>
+</body>
+</html>

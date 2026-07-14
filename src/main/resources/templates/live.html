@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(title='Web Mode', activePath='/ui/live', content=~{::#page-content})}">
+<body>
+<div id="page-content">
+    <h1 class="page-title">Web Mode</h1>
+    <p class="page-subtitle">Mic → Effects → Speakers. Client-side Web Audio API.</p>
+
+    <div class="grid grid-2" style="margin-bottom: 20px;">
+        <div class="card">
+            <div class="card-body">
+                <h3>Controls</h3>
+                <div class="stack" style="gap: 12px;">
+                    <div class="form-group">
+                        <label for="input-device">Input Device</label>
+                        <select id="input-device" onchange="onInputDeviceChange()">
+                            <option value="">Click Scan Devices</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="output-device">Output Device</label>
+                        <select id="output-device" onchange="onOutputDeviceChange()">
+                            <option value="">Click Scan Devices</option>
+                        </select>
+                    </div>
+                    <div class="actions">
+                        <button id="btn-scan" class="btn" onclick="populateDevices()">🔍 Scan Devices</button>
+                    </div>
+                    <div class="actions">
+                        <button id="btn-start" class="btn btn-primary" onclick="startMic()">🎤 Start Mic</button>
+                        <button id="btn-stop" class="btn btn-danger" onclick="stopMic()" disabled>⏹ Stop</button>
+                    </div>
+                    <div class="form-group">
+                        <label for="volume">Volume</label>
+                        <input type="range" id="volume" min="0" max="200" value="100" oninput="setVolume(this.value)">
+                    </div>
+                    <div class="form-group">
+                        <label for="effect-mix">Effect Mix (dry/wet)</label>
+                        <input type="range" id="effect-mix" min="0" max="100" value="30" oninput="setEffectMix(this.value)">
+                    </div>
+                    <div class="form-group">
+                        <label for="delay-time">Delay Time (ms)</label>
+                        <input type="range" id="delay-time" min="50" max="1000" value="300" oninput="setDelayTime(this.value)">
+                    </div>
+                    <div class="form-group">
+                        <label for="feedback">Delay Feedback</label>
+                        <input type="range" id="feedback" min="0" max="90" value="40" oninput="setFeedback(this.value)">
+                    </div>
+                    <div class="actions">
+                        <button id="btn-mute" class="btn btn-warning" onclick="toggleMute()">🔇 Mute</button>
+                        <button id="btn-effect" class="btn btn-good" onclick="toggleEffect()">✨ Effect On</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-body">
+                <h3>Level Meter</h3>
+                <canvas id="meter" width="400" height="120" style="width:100%; border-radius:8px; background:#0c1016;"></canvas>
+                <div id="status" class="muted small" style="margin-top:8px;">Mic off</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    var audioCtx = null;
+    var micStream = null;
+    var sourceNode = null;
+    var gainNode = null;
+    var delayNode = null;
+    var feedbackGain = null;
+    var dryGain = null;
+    var wetGain = null;
+    var analyser = null;
+    var muted = false;
+    var effectOn = true;
+    var animFrame = null;
+    var selectedInputId = null;
+    var selectedOutputId = null;
+    var sinkIdSupported = false;
+
+    window.populateDevices = function() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+            document.getElementById('input-device').innerHTML = '<option value="">Not supported</option>';
+            document.getElementById('output-device').innerHTML = '<option value="">Not supported</option>';
+            return;
+        }
+
+        document.getElementById('input-device').innerHTML = '<option value="">Scanning…</option>';
+        document.getElementById('output-device').innerHTML = '<option value="">Scanning…</option>';
+
+        navigator.mediaDevices.enumerateDevices().then(function(devices) {
+            var inputSelect = document.getElementById('input-device');
+            var outputSelect = document.getElementById('output-device');
+
+            var prevInput = inputSelect.value;
+            var prevOutput = outputSelect.value;
+
+            inputSelect.innerHTML = '';
+            outputSelect.innerHTML = '<option value="">Default</option>';
+
+            var hasInputs = false;
+            var hasOutputs = false;
+
+            devices.forEach(function(d) {
+                if (d.kind === 'audioinput') {
+                    hasInputs = true;
+                    var opt = document.createElement('option');
+                    opt.value = d.deviceId;
+                    opt.textContent = d.label || 'Microphone (' + d.deviceId.substring(0, 8) + '…)';
+                    if (d.deviceId === prevInput) opt.selected = true;
+                    inputSelect.appendChild(opt);
+                }
+                if (d.kind === 'audiooutput') {
+                    hasOutputs = true;
+                    var opt = document.createElement('option');
+                    opt.value = d.deviceId;
+                    opt.textContent = d.label || 'Speaker (' + d.deviceId.substring(0, 8) + '…)';
+                    if (d.deviceId === prevOutput) opt.selected = true;
+                    outputSelect.appendChild(opt);
+                }
+            });
+
+            if (!hasInputs) {
+                inputSelect.innerHTML = '<option value="">No microphones found</option>';
+            }
+
+            sinkIdSupported = typeof AudioContext.prototype.setSinkId === 'function';
+            if (!sinkIdSupported) {
+                outputSelect.disabled = true;
+                outputSelect.title = 'Output device selection not supported in this browser';
+            }
+        }).catch(function(err) {
+            document.getElementById('input-device').innerHTML = '<option value="">Error: ' + err.message + '</option>';
+            document.getElementById('output-device').innerHTML = '<option value="">Error</option>';
+        });
+    };
+
+    navigator.mediaDevices.addEventListener('devicechange', function() {
+        // Re-scan if already populated
+        if (document.getElementById('input-device').options.length > 1) {
+            window.populateDevices();
+        }
+    });
+
+    window.onInputDeviceChange = function() {
+        var sel = document.getElementById('input-device');
+        selectedInputId = sel.value || null;
+        if (audioCtx) {
+            stopMic();
+            startMic();
+        }
+    };
+
+    window.onOutputDeviceChange = function() {
+        var sel = document.getElementById('output-device');
+        selectedOutputId = sel.value || null;
+        if (audioCtx && sinkIdSupported) {
+            audioCtx.setSinkId(selectedOutputId || '').catch(function(err) {
+                document.getElementById('status').textContent = 'Output switch failed: ' + err.message;
+            });
+        }
+    };
+
+    window.startMic = function() {
+        if (audioCtx) return;
+
+        var constraints = { audio: true, video: false };
+        if (selectedInputId) {
+            constraints.audio = { deviceId: { exact: selectedInputId } };
+        }
+
+        navigator.mediaDevices.getUserMedia(constraints)
+            .then(function(stream) {
+                micStream = stream;
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+                if (sinkIdSupported && selectedOutputId) {
+                    audioCtx.setSinkId(selectedOutputId).catch(function() {});
+                }
+
+                sourceNode = audioCtx.createMediaStreamSource(stream);
+
+                analyser = audioCtx.createAnalyser();
+                analyser.fftSize = 256;
+
+                gainNode = audioCtx.createGain();
+                gainNode.gain.value = 1.0;
+
+                delayNode = audioCtx.createDelay(1.0);
+                delayNode.delayTime.value = 0.3;
+
+                feedbackGain = audioCtx.createGain();
+                feedbackGain.gain.value = 0.4;
+                delayNode.connect(feedbackGain);
+                feedbackGain.connect(delayNode);
+
+                dryGain = audioCtx.createGain();
+                wetGain = audioCtx.createGain();
+                dryGain.gain.value = 0.7;
+                wetGain.gain.value = 0.3;
+
+                sourceNode.connect(analyser);
+                analyser.connect(gainNode);
+                gainNode.connect(dryGain);
+                gainNode.connect(delayNode);
+                delayNode.connect(wetGain);
+                dryGain.connect(audioCtx.destination);
+                wetGain.connect(audioCtx.destination);
+
+                document.getElementById('btn-start').disabled = true;
+                document.getElementById('btn-stop').disabled = false;
+                document.getElementById('status').textContent = 'Mic live — processing';
+                drawMeter();
+            })
+            .catch(function(err) {
+                document.getElementById('status').textContent = 'Error: ' + err.message;
+            });
+    };
+
+    window.stopMic = function() {
+        if (micStream) {
+            micStream.getTracks().forEach(function(t) { t.stop(); });
+            micStream = null;
+        }
+        if (audioCtx) {
+            audioCtx.close();
+            audioCtx = null;
+        }
+        sourceNode = null;
+        gainNode = null;
+        delayNode = null;
+        feedbackGain = null;
+        dryGain = null;
+        wetGain = null;
+        analyser = null;
+        if (animFrame) cancelAnimationFrame(animFrame);
+
+        document.getElementById('btn-start').disabled = false;
+        document.getElementById('btn-stop').disabled = true;
+        document.getElementById('status').textContent = 'Mic off';
+        clearMeter();
+    };
+
+    window.setVolume = function(val) {
+        if (gainNode) gainNode.gain.value = val / 100;
+    };
+
+    window.setEffectMix = function(val) {
+        var wet = val / 100;
+        var dry = 1 - wet;
+        if (dryGain) dryGain.gain.value = dry;
+        if (wetGain) wetGain.gain.value = wet;
+    };
+
+    window.setDelayTime = function(val) {
+        if (delayNode) delayNode.delayTime.value = val / 1000;
+    };
+
+    window.setFeedback = function(val) {
+        if (feedbackGain) feedbackGain.gain.value = val / 100;
+    };
+
+    window.toggleMute = function() {
+        muted = !muted;
+        if (gainNode) gainNode.gain.value = muted ? 0 : document.getElementById('volume').value / 100;
+        document.getElementById('btn-mute').textContent = muted ? '🔊 Unmute' : '🔇 Mute';
+    };
+
+    window.toggleEffect = function() {
+        effectOn = !effectOn;
+        if (wetGain) wetGain.gain.value = effectOn ? (document.getElementById('effect-mix').value / 100) : 0;
+        document.getElementById('btn-effect').textContent = effectOn ? '✨ Effect On' : '✨ Effect Off';
+        document.getElementById('btn-effect').className = effectOn ? 'btn btn-good' : 'btn btn-warning';
+    };
+
+    function drawMeter() {
+        if (!analyser) return;
+        var canvas = document.getElementById('meter');
+        var ctx = canvas.getContext('2d');
+        var bufferLength = analyser.frequencyBinCount;
+        var dataArray = new Uint8Array(bufferLength);
+
+        function draw() {
+            animFrame = requestAnimationFrame(draw);
+            analyser.getByteFrequencyData(dataArray);
+
+            ctx.fillStyle = '#0c1016';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            var barWidth = (canvas.width / bufferLength) * 2.5;
+            var barGap = 1;
+            var x = 0;
+
+            for (var i = 0; i < bufferLength; i++) {
+                var barHeight = (dataArray[i] / 255) * canvas.height;
+                var hue = (i / bufferLength) * 120 + 200;
+                ctx.fillStyle = 'hsl(' + hue + ', 70%, 55%)';
+                ctx.fillRect(x, canvas.height - barHeight, barWidth - barGap, barHeight);
+                x += barWidth;
+            }
+        }
+        draw();
+    }
+
+    function clearMeter() {
+        var canvas = document.getElementById('meter');
+        var ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#0c1016';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+})();
+</script>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html th:fragment="layout(title, activePath, content)"
+      xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${title}">MicProcessor</title>
+    <style>
+        :root {
+            --bg: #0f1318;
+            --panel: #171d24;
+            --panel-2: #1e2630;
+            --text: #e2e8f0;
+            --muted: #8899aa;
+            --accent: #6cb4ee;
+            --accent-2: #5eead4;
+            --danger: #f87171;
+            --warning: #fbbf24;
+            --success: #4ade80;
+            --border: #2a3442;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+        }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .layout {
+            display: grid;
+            grid-template-columns: 220px 1fr;
+            min-height: 100vh;
+        }
+        .sidebar {
+            background: #0b0e12;
+            border-right: 1px solid var(--border);
+            padding: 20px 14px;
+            position: sticky;
+            top: 0;
+            height: 100vh;
+            overflow-y: auto;
+        }
+        .brand {
+            font-size: 22px;
+            font-weight: 700;
+            margin-bottom: 2px;
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .tagline { color: var(--muted); font-size: 12px; margin-bottom: 20px; }
+        .menu { display: flex; flex-direction: column; gap: 4px; }
+        .menu a {
+            display: block;
+            padding: 8px 12px;
+            border-radius: 8px;
+            color: var(--text);
+            font-size: 14px;
+            transition: background 0.15s;
+        }
+        .menu a:hover { background: var(--panel); text-decoration: none; }
+        .menu a.active {
+            background: var(--panel-2);
+            border-left: 3px solid var(--accent);
+            color: var(--accent);
+            font-weight: 600;
+        }
+        .content { padding: 24px 28px; max-width: 1200px; }
+        .page-title { font-size: 28px; font-weight: 700; margin-bottom: 4px; }
+        .page-subtitle { color: var(--muted); font-size: 14px; margin-bottom: 24px; }
+        .grid { display: grid; gap: 16px; }
+        .grid-2 { grid-template-columns: 1fr 1fr; }
+        .grid-3 { grid-template-columns: repeat(3, 1fr); }
+        .grid-4 { grid-template-columns: repeat(4, 1fr); }
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        .card-body { padding: 16px 18px; }
+        .card h2, .card h3 { margin-bottom: 8px; }
+        .muted { color: var(--muted); }
+        .small { font-size: 12px; }
+        .stat { font-size: 32px; font-weight: 700; margin: 4px 0; }
+        .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+        .btn {
+            display: inline-block;
+            padding: 8px 14px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--panel-2);
+            color: var(--text);
+            cursor: pointer;
+            font-size: 13px;
+            transition: border-color 0.15s, background 0.15s;
+        }
+        .btn:hover { border-color: var(--accent); text-decoration: none; }
+        .btn-primary { background: #1a3a5c; border-color: #2a5a8a; }
+        .btn-good { background: #1a3d2a; border-color: #2a6a3a; }
+        .btn-danger { background: #4a1a1a; border-color: #7a2a2a; }
+        .btn-warning { background: #4a3a1a; border-color: #7a5a2a; }
+        .btn-small {
+            padding: 4px 8px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: var(--panel-2);
+            color: var(--text);
+            cursor: pointer;
+            font-size: 12px;
+        }
+        .btn-small:hover { border-color: var(--accent); }
+        .stack { display: flex; flex-direction: column; gap: 10px; }
+        .form-group { display: flex; flex-direction: column; gap: 4px; }
+        .form-group label { font-size: 13px; color: var(--muted); font-weight: 500; }
+        input[type=text], input[type=password], input[type=email], input[type=number], select, textarea {
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: #0c1016;
+            color: var(--text);
+            font-size: 14px;
+            outline: none;
+        }
+        input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+        textarea { resize: vertical; min-height: 60px; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th {
+            text-align: left;
+            padding: 10px 12px;
+            border-bottom: 2px solid var(--border);
+            color: var(--muted);
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        td {
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--border);
+            font-size: 14px;
+        }
+        tr:hover td { background: var(--panel-2); }
+        .status-box { min-height: 22px; color: var(--muted); }
+        .detail-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        .detail-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+        .detail-value { font-size: 15px; margin-top: 2px; }
+        .section-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin: 16px 0 8px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--border);
+        }
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: var(--muted);
+        }
+        .empty-state .icon { font-size: 40px; margin-bottom: 12px; }
+        @media (max-width: 900px) {
+            .layout { grid-template-columns: 1fr; }
+            .sidebar {
+                border-right: 0;
+                border-bottom: 1px solid var(--border);
+                height: auto;
+                position: static;
+            }
+            .detail-grid { grid-template-columns: 1fr; }
+            .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="layout">
+        <aside class="sidebar">
+            <div class="brand">🎤 MicProcessor</div>
+            <div class="tagline">sound clip manager</div>
+            <nav class="menu">
+                <a href="/" th:classappend="${activePath.equals('/')} ? 'active' : ''">Dashboard</a>
+                <a href="/ui/live" th:classappend="${activePath.equals('/ui/live')} ? 'active' : ''">Web Mode</a>
+                <a href="/ui/server-live" th:classappend="${activePath.equals('/ui/server-live')} ? 'active' : ''">JVM Mode</a>
+                <a href="/ui/clips" th:classappend="${activePath.equals('/ui/clips')} ? 'active' : ''">Sound Clips</a>
+            </nav>
+            <div style="margin-top: 24px;">
+                <form method="post" action="/logout" style="margin:0;">
+                    <button type="submit" class="btn btn-danger" style="width:100%;">Logout</button>
+                </form>
+            </div>
+        </aside>
+        <main class="content">
+            <th:block th:replace="${content}"/>
+        </main>
+    </div>
+</body>
+</html>

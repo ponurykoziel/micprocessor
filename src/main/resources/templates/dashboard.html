@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(title='Dashboard', activePath='/', content=~{::#page-content})}">
+<body>
+<div id="page-content">
+    <h1 class="page-title">Dashboard</h1>
+    <p class="page-subtitle">Overview of your sound clips</p>
+
+    <div class="grid grid-2" style="margin-bottom: 24px;">
+        <div class="card">
+            <div class="card-body">
+                <h2>Sound Clips</h2>
+                <div class="stat" id="clip-count">&mdash;</div>
+                <div class="muted small">Total clips</div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-body">
+                <h2>Total Duration</h2>
+                <div class="stat" id="total-duration">&mdash;</div>
+                <div class="muted small">Seconds</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <h2>Recent Clips</h2>
+            <div id="recent-clips" class="status-box">Loading&hellip;</div>
+        </div>
+    </div>
+
+    <script>
+    function esc(s) { return s ? s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : ''; }
+
+    async function refresh() {
+        try {
+            var res = await fetch('/api/clips');
+            var clips = await res.json();
+
+            document.getElementById('clip-count').textContent = clips.length;
+
+            var total = 0;
+            clips.forEach(function(c) {
+                if (c.durationSeconds) total += c.durationSeconds;
+            });
+            document.getElementById('total-duration').textContent = total.toFixed(1);
+
+            var html = '';
+            if (clips.length === 0) {
+                html = '<div class="muted">No clips yet. <a href="/ui/clips/new">Create one</a></div>';
+            } else {
+                html = '<div class="stack" style="gap:6px;">';
+                clips.slice(0, 5).forEach(function(c) {
+                    html += '<div style="display:flex;justify-content:space-between;align-items:center;">'
+                        + '<a href="/ui/clips/' + esc(c.id) + '">' + esc(c.title) + '</a>'
+                        + '<span class="muted small">' + esc(c.fileName) + ' (' + (c.durationSeconds || 0).toFixed(1) + 's)</span>'
+                        + '</div>';
+                });
+                html += '</div>';
+            }
+            document.getElementById('recent-clips').innerHTML = html;
+        } catch(e) {
+            console.error('Dashboard refresh failed', e);
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', refresh);
+    </script>
+
+</div>
+</body>
+</html>

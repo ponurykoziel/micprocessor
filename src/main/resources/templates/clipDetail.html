@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(title='Clip Detail', activePath='/ui/clips', content=~{::#page-content})}">
+<body>
+<div id="page-content">
+    <h1 class="page-title">Clip Detail</h1>
+    <p class="page-subtitle" id="clip-title">Loading&hellip;</p>
+
+    <div class="card" style="max-width: 600px;">
+        <div class="card-body">
+            <div class="detail-grid">
+                <div>
+                    <div class="detail-label">ID</div>
+                    <div class="detail-value" id="clip-id">&mdash;</div>
+                </div>
+                <div>
+                    <div class="detail-label">File Name</div>
+                    <div class="detail-value" id="clip-file">&mdash;</div>
+                </div>
+                <div>
+                    <div class="detail-label">Duration</div>
+                    <div class="detail-value" id="clip-duration">&mdash;</div>
+                </div>
+                <div>
+                    <div class="detail-label">Created</div>
+                    <div class="detail-value" id="clip-created">&mdash;</div>
+                </div>
+            </div>
+            <div class="actions" style="margin-top: 20px;">
+                <a href="/ui/clips" class="btn">Back to Clips</a>
+                <form method="post" th:attr="action='/api/clips/' + ${clipId} + '/delete'" style="display:inline" onsubmit="return confirm('Delete this clip?')">
+                    <button type="submit" class="btn btn-danger">Delete</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    function esc(s) { return s ? s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : ''; }
+
+    async function refresh() {
+        var clipId = /*[[${clipId}]]*/ '';
+        try {
+            var res = await fetch('/api/clips/' + encodeURIComponent(clipId));
+            if (!res.ok) throw new Error('Not found');
+            var c = await res.json();
+
+            document.getElementById('clip-title').textContent = c.title;
+            document.getElementById('clip-id').textContent = c.id;
+            document.getElementById('clip-file').textContent = c.fileName;
+            document.getElementById('clip-duration').textContent = c.durationSeconds != null ? c.durationSeconds.toFixed(1) + ' s' : '&mdash;';
+            document.getElementById('clip-created').textContent = c.createdAt ? c.createdAt.substring(0, 16).replace('T', ' ') : '&mdash;';
+        } catch(e) {
+            document.getElementById('clip-title').textContent = 'Clip not found';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', refresh);
+    </script>
+
+</div>
+</body>
+</html>
