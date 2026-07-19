@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(title='Presets', activePath='/ui/presets', content=~{::#page-content})}">
+<body>
+<div id="page-content">
+    <h2 class="section-title">Presets</h2>
+
+    <div class="card" style="margin-bottom: 16px;">
+        <div class="card-body" style="padding:0;">
+            <table class="preset-table" style="width:100%;border-collapse:collapse;">
+                <thead>
+                    <tr>
+                        <th style="text-align:left;padding:10px 16px;border-bottom:1px solid var(--border);">Name</th>
+                        <th style="text-align:left;padding:10px 16px;border-bottom:1px solid var(--border);">Volume</th>
+                        <th style="text-align:left;padding:10px 16px;border-bottom:1px solid var(--border);">Chain</th>
+                        <th style="text-align:right;padding:10px 16px;border-bottom:1px solid var(--border);">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="preset-table-body">
+                    <tr><td colspan="4" style="padding:16px;text-align:center;color:var(--muted);">Loading…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+<script>
+function esc(s) { return s ? s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : ''; }
+
+function log(msg, color) {
+    fetch('/api/log', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'message=' + encodeURIComponent(msg) + (color ? '&color=' + encodeURIComponent(color) : '')
+    }).catch(function() {});
+}
+
+function post(path, data) {
+    var body = new URLSearchParams();
+    for (var k in data) { body.append(k, data[k]); }
+    return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body })
+        .then(function(r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        });
+}
+
+function renderTable(presets) {
+    var tbody = document.getElementById('preset-table-body');
+    if (!presets || presets.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" style="padding:16px;text-align:center;color:var(--muted);">No presets saved yet.</td></tr>';
+        return;
+    }
+    var html = '';
+    presets.forEach(function(p) {
+        html += '<tr style="border-bottom:1px solid var(--border);">';
+        html += '<td style="padding:10px 16px;font-weight:600;">' + esc(p.name) + '</td>';
+        html += '<td style="padding:10px 16px;">' + Math.round(p.volume * 100) + '%' + (p.muted ? ' 🔇' : '') + '</td>';
+        html += '<td style="padding:10px 16px;color:var(--muted);font-size:12px;">' + esc(p.chainSummary || '—') + '</td>';
+        html += '<td style="padding:10px 16px;text-align:right;white-space:nowrap;">';
+        html += '<button class="btn-small btn-primary" onclick="applyPreset(\'' + p.id + '\')" title="Load">▶</button> ';
+        html += '<button class="btn-small btn-danger" onclick="deletePreset(\'' + p.id + '\',\'' + esc(p.name).replace(/'/g, "\\'") + '\')" title="Delete">✕</button>';
+        html += '</td>';
+        html += '</tr>';
+    });
+    tbody.innerHTML = html;
+}
+
+function refreshTable() {
+    fetch('/api/presets').then(function(r) { return r.json(); }).then(function(presets) {
+        renderTable(presets);
+    }).catch(function() {});
+}
+
+function applyPreset(id) {
+    post('/api/presets/' + id + '/apply', {}).then(function(d) {
+        log('Preset loaded: ' + d.name, '#4ade80');
+        refreshTable();
+    }).catch(function(err) {
+        log('Failed to load preset: ' + err.message, '#f87171');
+    });
+}
+
+function deletePreset(id, name) {
+    if (!confirm('Delete preset "' + name + '"?')) return;
+    post('/api/presets/' + id + '/delete', {}).then(function() {
+        log('Preset deleted: ' + name, '#fbbf24');
+        refreshTable();
+    }).catch(function(err) {
+        log('Failed to delete: ' + err.message, '#f87171');
+    });
+}
+
+// ── Init ────────────────────────────────────────────────────
+
+refreshTable();
+</script>
+
+</div>
+</body>
+</html>

@@ -523,6 +523,7 @@ function applyPreset(id) {
         document.getElementById('volume').value = Math.round(d.volume * 100);
         document.getElementById('volume-val').textContent = Math.round(d.volume * 100) + '%';
         log('Preset loaded: ' + d.name, '#4ade80');
+        refreshChain();
     }).catch(function() {});
 }
 

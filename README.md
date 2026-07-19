@@ -36,6 +36,7 @@ The app listens on `http://localhost:8080` by default. UI is available at `/`.
 
 - **Dashboard** (`/`) — pipeline status, effect count, live meters
 - **Pipeline** (`/ui/pipeline`) — full effect chain editor with per-effect controls
+- **Presets** (`/ui/presets`) — table of saved presets with chain summaries, load and delete
 - **Log** (`/ui/log`) — operational log for device I/O debugging
 
 OpenAPI specs are available at `/q/swagger-ui`.

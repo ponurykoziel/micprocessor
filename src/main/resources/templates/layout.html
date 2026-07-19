@@ -17,6 +17,7 @@
             <nav class="menu">
                 <a href="/" th:classappend="${activePath.equals('/')} ? 'active' : ''">Dashboard</a>
                 <a href="/ui/pipeline" th:classappend="${activePath.equals('/ui/pipeline')} ? 'active' : ''">Pipeline</a>
+                <a href="/ui/presets" th:classappend="${activePath.equals('/ui/presets')} ? 'active' : ''">Presets</a>
                 <a href="/ui/log" th:classappend="${activePath.equals('/ui/log')} ? 'active' : ''">Log</a>
             </nav>
             <div class="sidebar-bottom">

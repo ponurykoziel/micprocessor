@@ -65,6 +65,15 @@ public class MicProcessorPageResource {
     }
 
     @GET
+    @Path("/ui/presets")
+    @Produces(MediaType.TEXT_HTML)
+    public Response presetsPage() {
+        org.thymeleaf.context.Context ctx = new org.thymeleaf.context.Context();
+        ctx.setVariable("isAdmin", isAdmin());
+        return Response.ok(templateEngine.process("presets", ctx)).build();
+    }
+
+    @GET
     @Path("/ui/log")
     @Produces(MediaType.TEXT_HTML)
     public Response logPage() {
