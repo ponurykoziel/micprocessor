@@ -195,6 +195,39 @@ public class PluggableAudioPipeline implements AudioPipeline {
         }
     }
 
+    // ── Chain snapshot (for presets) ────────────────────────────────
+
+    @Override
+    public List<EffectSnapshot> getChainSnapshot() {
+        List<EffectSnapshot> snapshots = new ArrayList<>();
+        for (EffectChain.Entry e : chain.getEntries()) {
+            snapshots.add(EffectSnapshot.from(e));
+        }
+        return snapshots;
+    }
+
+    @Override
+    public void loadChainSnapshot(List<EffectSnapshot> snapshots) {
+        chain.clear();
+        if (snapshots == null || snapshots.isEmpty()) return;
+        for (EffectSnapshot s : snapshots) {
+            AudioEffect effect = EffectChain.createEffect(s.type());
+            effect.setBypass(s.bypassed());
+            effect.setMix(s.mix());
+            for (var param : s.params().entrySet()) {
+                effect.setParam(param.getKey(), param.getValue());
+            }
+            TrimFilter trim = effect.getTrimFilter();
+            if (trim != null) {
+                trim.setBypass(s.trimBypassed());
+                for (var param : s.trimParams().entrySet()) {
+                    trim.setParam(param.getKey(), param.getValue());
+                }
+            }
+            chain.add(s.type(), effect);
+        }
+    }
+
     // ── Processing loop ────────────────────────────────────────────
 
     private void processLoop() {

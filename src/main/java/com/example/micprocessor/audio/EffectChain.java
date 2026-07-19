@@ -113,6 +113,11 @@ public class EffectChain implements AudioEffect {
         this.entries = Collections.unmodifiableList(next);
     }
 
+    /** Remove all effects from the chain. */
+    public synchronized void clear() {
+        this.entries = List.of();
+    }
+
     /** Notify the chain of the sample rate (propagates to all effects). */
     public void setSampleRate(double sampleRate) {
         for (Entry e : entries) {

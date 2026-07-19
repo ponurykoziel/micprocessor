@@ -1,7 +1,10 @@
 package com.example.micprocessor.resource;
 
 import com.example.micprocessor.audio.AudioPipeline;
+import com.example.micprocessor.audio.EffectSnapshot;
 import com.example.micprocessor.domain.Preset;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -25,6 +28,9 @@ public class PresetResource {
     @Inject
     AudioPipeline pipeline;
 
+    @Inject
+    ObjectMapper objectMapper;
+
     @GET
     public List<Preset> listAll() {
         return Preset.listAll();
@@ -37,17 +43,17 @@ public class PresetResource {
         if (name == null || name.isBlank()) {
             return Response.status(422).entity(Map.of("error", "name is required")).build();
         }
-        // Save current volume + mute state; full effect chain presets come later
-        Preset p = Preset.create(
-                name.trim(),
-                pipeline.getVolume(),
-                0, 0, 0,  // effectMix, delayTimeMs, feedback — deprecated
-                pipeline.isMuted(),
-                true, false  // effectOn, bypass — deprecated
-        );
-        p.persist();
-        LOG.infof("Preset saved: %s (%s)", p.name, p.id);
-        return Response.seeOther(URI.create("/ui/pipeline")).build();
+        try {
+            List<EffectSnapshot> snapshots = pipeline.getChainSnapshot();
+            String chainJson = objectMapper.writeValueAsString(snapshots);
+            Preset p = Preset.create(name.trim(), pipeline.getVolume(), pipeline.isMuted(), chainJson);
+            p.persist();
+            LOG.infof("Preset saved: %s (%s) — %d effects", p.name, p.id, snapshots.size());
+            return Response.seeOther(URI.create("/ui/pipeline")).build();
+        } catch (Exception e) {
+            LOG.error("Failed to save preset", e);
+            return Response.status(500).entity(Map.of("error", "Failed to save preset: " + e.getMessage())).build();
+        }
     }
 
     @POST
@@ -58,8 +64,18 @@ public class PresetResource {
         if (p == null) {
             return Response.status(404).entity(Map.of("error", "Preset not found: " + id)).build();
         }
-        pipeline.setVolume(p.volume);
-        pipeline.setMuted(p.muted);
+        try {
+            if (p.chainJson != null && !p.chainJson.isBlank()) {
+                List<EffectSnapshot> snapshots = objectMapper.readValue(
+                    p.chainJson, new TypeReference<List<EffectSnapshot>>() {});
+                pipeline.loadChainSnapshot(snapshots);
+            }
+            pipeline.setVolume(p.volume);
+            pipeline.setMuted(p.muted);
+        } catch (Exception e) {
+            LOG.error("Failed to apply preset", e);
+            return Response.status(500).entity(Map.of("error", "Failed to apply preset: " + e.getMessage())).build();
+        }
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("id", p.id);

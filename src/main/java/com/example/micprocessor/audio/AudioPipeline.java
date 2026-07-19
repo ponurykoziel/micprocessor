@@ -69,4 +69,12 @@ public interface AudioPipeline {
 
     /** Bypass or un-bypass a specific effect's trim filter. */
     void setEffectTrimBypass(int effectId, boolean bypass);
+
+    // ── Chain snapshot (for presets) ─────────────────────────────────
+
+    /** Capture the full effect chain state as a list of snapshots. */
+    List<EffectSnapshot> getChainSnapshot();
+
+    /** Replace the entire effect chain from a list of snapshots. */
+    void loadChainSnapshot(List<EffectSnapshot> snapshots);
 }

@@ -20,6 +20,8 @@ public class Preset extends PanacheEntityBase {
     @Column(name = "volume_val")
     public double volume = 1.0;
 
+    // ── Deprecated fields (kept for Hibernate schema compatibility) ──
+
     @Column(name = "effect_mix")
     public double effectMix = 0.3;
 
@@ -35,22 +37,21 @@ public class Preset extends PanacheEntityBase {
 
     public boolean bypass;
 
+    // ── Full chain persistence ──────────────────────────────────────
+
+    @Column(name = "chain_json", columnDefinition = "TEXT")
+    public String chainJson;
+
     public Preset() {
     }
 
-    public static Preset create(String name, double volume, double effectMix,
-                                double delayTimeMs, double feedback,
-                                boolean muted, boolean effectOn, boolean bypass) {
+    public static Preset create(String name, double volume, boolean muted, String chainJson) {
         Preset p = new Preset();
         p.id = IdProviderHolder.provider().nextId();
         p.name = name;
         p.volume = volume;
-        p.effectMix = effectMix;
-        p.delayTimeMs = delayTimeMs;
-        p.feedback = feedback;
         p.muted = muted;
-        p.effectOn = effectOn;
-        p.bypass = bypass;
+        p.chainJson = chainJson;
         return p;
     }
 }
