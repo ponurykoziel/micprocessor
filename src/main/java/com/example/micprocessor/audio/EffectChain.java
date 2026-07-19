@@ -59,7 +59,8 @@ public class EffectChain implements AudioEffect {
             case "chorus"     -> new ChorusEffect();
             case "bitcrusher" -> new BitcrusherEffect();
             case "ringmod"    -> new RingModulatorEffect();
-            case "octaver"    -> new OctaverEffect();
+            case "phaseinvert" -> new PhaseInverterEffect();
+            case "twincomp"   -> new TwinCompressorEffect();
             case "pitchshift" -> new PitchShifterEffect();
             default -> throw new IllegalArgumentException("Unknown effect type: " + type);
         };

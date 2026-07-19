@@ -23,7 +23,8 @@
                         <option value="chorus">Chorus</option>
                         <option value="bitcrusher">Bitcrusher</option>
                         <option value="ringmod">Ring Mod</option>
-                        <option value="octaver">Octaver</option>
+                        <option value="phaseinvert">Phase Inverter</option>
+                        <option value="twincomp">Twin Compressor</option>
                         <option value="pitchshift">Pitch Shifter</option>
                     </select>
                     <button id="btn-add-effect" class="btn btn-primary">+ Add</button>
@@ -191,7 +192,7 @@ function renderEffectControls(e) {
             html += '<div class="form-group"><label>Threshold <span id="comp-thresh-val-' + e.id + '">' + (p.threshold || -20) + ' dB</span></label>';
             html += '<input type="range" min="-50" max="0" value="' + (p.threshold || -20) + '" data-key="threshold" data-caption="comp-thresh-val-' + e.id + '" data-format=" dB" id="comp-thresh-' + e.id + '"></div>';
             html += '<div class="form-group"><label>Ratio <span id="comp-ratio-val-' + e.id + '">' + (p.ratio || 4) + ':1</span></label>';
-            html += '<input type="range" min="1" max="20" value="' + (p.ratio || 4) + '" data-key="ratio" data-caption="comp-ratio-val-' + e.id + '" data-format=":1" id="comp-ratio-' + e.id + '"></div>';
+            html += '<input type="range" min="1" max="20" value="' + (p.ratio || 4) + '" step="0.1" data-key="ratio" data-caption="comp-ratio-val-' + e.id + '" data-format=":1" id="comp-ratio-' + e.id + '"></div>';
             html += '<div class="form-group"><label>Attack <span id="comp-attack-val-' + e.id + '">' + (p.attack || 5) + ' ms</span></label>';
             html += '<input type="range" min="0.1" max="50" value="' + (p.attack || 5) + '" step="0.1" data-key="attack" data-caption="comp-attack-val-' + e.id + '" data-format=" ms" id="comp-attack-' + e.id + '"></div>';
             html += '<div class="form-group"><label>Release <span id="comp-release-val-' + e.id + '">' + (p.release || 100) + ' ms</span></label>';
@@ -232,7 +233,7 @@ function renderEffectControls(e) {
             html += '<input type="range" min="0" max="90" value="' + (p.feedback || 50) + '" data-key="feedback" data-caption="ph-feedback-val-' + e.id + '" data-format="%" id="ph-feedback-' + e.id + '"></div>';
             html += '<div class="form-group"><label>Stages <span id="ph-stages-val-' + e.id + '">' + (p.stages || 4) + '</span></label>';
             html += '<select data-key="stages" data-caption="ph-stages-val-' + e.id + '" data-format="" id="ph-stages-' + e.id + '">';
-            [2,4,6,8,10,12].forEach(function(s) {
+            [2,3,4,5,6,7,8,9,10,11,12].forEach(function(s) {
                 html += '<option value="' + s + '"' + ((p.stages || 4) === s ? ' selected' : '') + '>' + s + '</option>';
             });
             html += '</select></div>';
@@ -255,13 +256,15 @@ function renderEffectControls(e) {
             html += '<div class="form-group"><label>Delay <span id="ch-delay-val-' + e.id + '">' + (p.delay || 8) + ' ms</span></label>';
             html += '<input type="range" min="1" max="20" value="' + (p.delay || 8) + '" data-key="delay" data-caption="ch-delay-val-' + e.id + '" data-format=" ms" id="ch-delay-' + e.id + '"></div>';
             html += '<div class="form-group"><label>Feedback <span id="ch-feedback-val-' + e.id + '">' + (p.feedback || 20) + '%</span></label>';
-            html += '<input type="range" min="0" max="50" value="' + (p.feedback || 20) + '" data-key="feedback" data-caption="ch-feedback-val-' + e.id + '" data-format="%" id="ch-feedback-' + e.id + '"></div>';
+            html += '<input type="range" min="0" max="90" value="' + (p.feedback || 20) + '" data-key="feedback" data-caption="ch-feedback-val-' + e.id + '" data-format="%" id="ch-feedback-' + e.id + '"></div>';
             html += '<div class="form-group"><label>Voices <span id="ch-voices-val-' + e.id + '">' + (p.voices || 2) + '</span></label>';
             html += '<select data-key="voices" data-caption="ch-voices-val-' + e.id + '" data-format="" id="ch-voices-' + e.id + '">';
-            [1,2,3,4].forEach(function(v) {
+            for (var v = 1; v <= 20; v++) {
                 html += '<option value="' + v + '"' + ((p.voices || 2) === v ? ' selected' : '') + '>' + v + '</option>';
-            });
+            }
             html += '</select></div>';
+            html += '<div class="form-group"><label>Spread <span id="ch-spread-val-' + e.id + '">' + (p.spread != null ? p.spread : 50) + '%</span></label>';
+            html += '<input type="range" min="0" max="100" value="' + (p.spread != null ? p.spread : 50) + '" data-key="spread" data-caption="ch-spread-val-' + e.id + '" data-format="%" id="ch-spread-' + e.id + '"></div>';
             break;
         case 'bitcrusher':
             html += '<div class="form-group"><label>Bits <span id="bc-bits-val-' + e.id + '">' + (p.bits || 8) + '</span></label>';
@@ -272,6 +275,57 @@ function renderEffectControls(e) {
         case 'ringmod':
             html += '<div class="form-group"><label>Frequency <span id="rm-freq-val-' + e.id + '">' + (p.frequency || 200) + ' Hz</span></label>';
             html += '<input type="range" min="20" max="4000" value="' + (p.frequency || 200) + '" data-key="frequency" data-caption="rm-freq-val-' + e.id + '" data-format=" Hz" id="rm-freq-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Waveform <span id="rm-wave-val-' + e.id + '\">' + (['Sine','Triangle','Square','Sawtooth'][p.waveform || 0]) + '</span></label>';
+            html += '<select data-key="waveform" data-caption="rm-wave-val-' + e.id + '" data-format="" id="rm-wave-' + e.id + '">';
+            ['Sine','Triangle','Square','Sawtooth'].forEach(function(w, i) {
+                html += '<option value="' + i + '"' + ((p.waveform || 0) === i ? ' selected' : '') + '>' + w + '</option>';
+            });
+            html += '</select></div>';
+            html += '<div class="form-group"><label>Depth <span id="rm-depth-val-' + e.id + '\">' + (p.depth != null ? p.depth : 100) + '%</span></label>';
+            html += '<input type="range" min="0" max="100" value="' + (p.depth != null ? p.depth : 100) + '" data-key="depth" data-caption="rm-depth-val-' + e.id + '" data-format="%" id="rm-depth-' + e.id + '"></div>';
+            break;
+        case 'phaseinvert':
+            html += '<div class="form-group"><span class="muted">Phase inverted (× −1)</span></div>';
+            break;
+        case 'twincomp':
+            html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;">';
+            html += '<div style="grid-column:1/3;font-weight:600;font-size:11px;margin-top:2px;">Soft Compressor</div>';
+            html += '<div class="form-group"><label>Thr <span id="tc-sth-val-' + e.id + '\">' + (p.softThreshold || -20) + ' dB</span></label>';
+            html += '<input type="range" min="-50" max="0" value="' + (p.softThreshold || -20) + '" data-key="softThreshold" data-caption="tc-sth-val-' + e.id + '" data-format=" dB"></div>';
+            html += '<div class="form-group"><label>Ratio <span id="tc-sr-val-' + e.id + '\">' + (p.softRatio || 2) + ':1</span></label>';
+            html += '<input type="range" min="1" max="3" value="' + (p.softRatio || 2) + '" step="0.01" data-key="softRatio" data-caption="tc-sr-val-' + e.id + '" data-format=":1"></div>';
+            html += '<div class="form-group"><label>Atk <span id="tc-sa-val-' + e.id + '\">' + (p.softAttack || 5) + ' ms</span></label>';
+            html += '<input type="range" min="0.1" max="50" value="' + (p.softAttack || 5) + '" step="0.1" data-key="softAttack" data-caption="tc-sa-val-' + e.id + '" data-format=" ms"></div>';
+            html += '<div class="form-group"><label>Rel <span id="tc-srl-val-' + e.id + '\">' + (p.softRelease || 100) + ' ms</span></label>';
+            html += '<input type="range" min="10" max="1000" value="' + (p.softRelease || 100) + '" data-key="softRelease" data-caption="tc-srl-val-' + e.id + '" data-format=" ms"></div>';
+            html += '<div class="form-group"><label>Mkp <span id="tc-smk-val-' + e.id + '\">' + (p.softMakeup || 6) + ' dB</span></label>';
+            html += '<input type="range" min="0" max="24" value="' + (p.softMakeup || 6) + '" data-key="softMakeup" data-caption="tc-smk-val-' + e.id + '" data-format=" dB"></div>';
+            html += '<div style="grid-column:1/3;font-weight:600;font-size:11px;margin-top:2px;">Hard Compressor</div>';
+            html += '<div class="form-group"><label>Thr <span id="tc-hth-val-' + e.id + '\">' + (p.hardThreshold || -20) + ' dB</span></label>';
+            html += '<input type="range" min="-50" max="0" value="' + (p.hardThreshold || -20) + '" data-key="hardThreshold" data-caption="tc-hth-val-' + e.id + '" data-format=" dB"></div>';
+            html += '<div class="form-group"><label>Ratio <span id="tc-hr-val-' + e.id + '\">' + (p.hardRatio || 4) + ':1</span></label>';
+            html += '<input type="range" min="1" max="30" value="' + (p.hardRatio || 4) + '" data-key="hardRatio" data-caption="tc-hr-val-' + e.id + '" data-format=":1"></div>';
+            html += '<div class="form-group"><label>Atk <span id="tc-ha-val-' + e.id + '\">' + (p.hardAttack || 5) + ' ms</span></label>';
+            html += '<input type="range" min="0.1" max="50" value="' + (p.hardAttack || 5) + '" step="0.1" data-key="hardAttack" data-caption="tc-ha-val-' + e.id + '" data-format=" ms"></div>';
+            html += '<div class="form-group"><label>Rel <span id="tc-hrl-val-' + e.id + '\">' + (p.hardRelease || 100) + ' ms</span></label>';
+            html += '<input type="range" min="10" max="1000" value="' + (p.hardRelease || 100) + '" data-key="hardRelease" data-caption="tc-hrl-val-' + e.id + '" data-format=" ms"></div>';
+            html += '<div class="form-group"><label>Mkp <span id="tc-hmk-val-' + e.id + '\">' + (p.hardMakeup || 6) + ' dB</span></label>';
+            html += '<input type="range" min="0" max="24" value="' + (p.hardMakeup || 6) + '" data-key="hardMakeup" data-caption="tc-hmk-val-' + e.id + '" data-format=" dB"></div>';
+            html += '</div>';
+            html += '<div style="display:flex;gap:8px;margin-top:4px;">';
+            html += '<div class="form-group" style="flex:1;"><label>Wiring <span id="tc-wire-val-' + e.id + '\">' + (['soft→hard','hard→soft','parallel'][p.wiring || 0]) + '</span></label>';
+            html += '<select data-key="wiring" data-caption="tc-wire-val-' + e.id + '" data-format="">';
+            ['soft→hard','hard→soft','parallel'].forEach(function(w, i) {
+                html += '<option value="' + i + '"' + ((p.wiring || 0) === i ? ' selected' : '') + '>' + w + '</option>';
+            });
+            html += '</select></div>';
+            html += '<div class="form-group" style="flex:1;"><label>Phase <span id="tc-phase-val-' + e.id + '\">' + (['same','invert soft','invert hard'][p.phase || 0]) + '</span></label>';
+            html += '<select data-key="phase" data-caption="tc-phase-val-' + e.id + '" data-format="">';
+            ['same','invert soft','invert hard'].forEach(function(ph, i) {
+                html += '<option value="' + i + '"' + ((p.phase || 0) === i ? ' selected' : '') + '>' + ph + '</option>';
+            });
+            html += '</select></div>';
+            html += '</div>';
             break;
         case 'octaver':
             html += '<div class="form-group"><label>Octave Down 2 <span id="oct-od2-val-' + e.id + '">' + (p.octaveDown2 || 0) + '%</span></label>';

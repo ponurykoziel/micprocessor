@@ -77,7 +77,7 @@ public class CompressorEffect implements AudioEffect {
     public void setParam(String key, double value) {
         switch (key) {
             case "threshold" -> { this.thresholdDb = Math.max(-50, Math.min(0, value)); recalc(); }
-            case "ratio" -> { this.ratio = Math.max(1, Math.min(20, value)); recalc(); }
+            case "ratio" -> { this.ratio = Math.max(1.0, Math.min(20.0, value)); recalc(); }
             case "attack" -> { this.attackMs = Math.max(0.1, Math.min(50, value)); recalc(); }
             case "release" -> { this.releaseMs = Math.max(10, Math.min(1000, value)); recalc(); }
             case "makeup" -> { this.makeupDb = Math.max(0, Math.min(24, value)); recalc(); }

@@ -89,7 +89,6 @@ public class PhaserEffect implements AudioEffect {
                 int s = (int) value;
                 if (s < 2) s = 2;
                 if (s > 12) s = 12;
-                if (s % 2 != 0) s++;
                 if (s != this.stages) { this.stages = s; allocStages(); }
             }
             case "mix" -> setMix(value);

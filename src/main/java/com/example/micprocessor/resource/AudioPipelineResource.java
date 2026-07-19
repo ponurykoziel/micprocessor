@@ -165,8 +165,23 @@ public class AudioPipelineResource {
                                    @FormParam("mix") Double mix,
                                    @FormParam("bits") Double bits,
                                    @FormParam("frequency") Double frequency,
+                                   @FormParam("waveform") Double waveform,
                                    @FormParam("delay") Double delay,
                                    @FormParam("voices") Double voices,
+                                   @FormParam("spread") Double spread,
+                                   // Twin compressor params
+                                   @FormParam("softThreshold") Double softThreshold,
+                                   @FormParam("softRatio") Double softRatio,
+                                   @FormParam("softAttack") Double softAttack,
+                                   @FormParam("softRelease") Double softRelease,
+                                   @FormParam("softMakeup") Double softMakeup,
+                                   @FormParam("hardThreshold") Double hardThreshold,
+                                   @FormParam("hardRatio") Double hardRatio,
+                                   @FormParam("hardAttack") Double hardAttack,
+                                   @FormParam("hardRelease") Double hardRelease,
+                                   @FormParam("hardMakeup") Double hardMakeup,
+                                   @FormParam("wiring") Double wiring,
+                                   @FormParam("phase") Double phase,
                                    // EQ band params
                                    @FormParam("gain-60") Double gain60,
                                    @FormParam("q-60") Double q60,
@@ -184,12 +199,6 @@ public class AudioPipelineResource {
                                    @FormParam("q-8000") Double q8000,
                                    @FormParam("gain-12000") Double gain12000,
                                    @FormParam("q-12000") Double q12000,
-                                   // Octaver params
-                                   @FormParam("octaveDown2") Double octaveDown2,
-                                   @FormParam("octaveDown1") Double octaveDown1,
-                                   @FormParam("octaveUp1") Double octaveUp1,
-                                   @FormParam("octaveUp2") Double octaveUp2,
-                                   @FormParam("dry") Double dry,
                                    // Pitch shifter params
                                    @FormParam("semitones") Double semitones,
                                    @FormParam("cents") Double cents,
@@ -219,8 +228,22 @@ public class AudioPipelineResource {
         if (mix != null) pipeline.setEffectParam(effectId, "mix", mix);
         if (bits != null) pipeline.setEffectParam(effectId, "bits", bits);
         if (frequency != null) pipeline.setEffectParam(effectId, "frequency", frequency);
+        if (waveform != null) pipeline.setEffectParam(effectId, "waveform", waveform);
         if (delay != null) pipeline.setEffectParam(effectId, "delay", delay);
         if (voices != null) pipeline.setEffectParam(effectId, "voices", voices);
+        if (spread != null) pipeline.setEffectParam(effectId, "spread", spread);
+        if (softThreshold != null) pipeline.setEffectParam(effectId, "softThreshold", softThreshold);
+        if (softRatio != null) pipeline.setEffectParam(effectId, "softRatio", softRatio);
+        if (softAttack != null) pipeline.setEffectParam(effectId, "softAttack", softAttack);
+        if (softRelease != null) pipeline.setEffectParam(effectId, "softRelease", softRelease);
+        if (softMakeup != null) pipeline.setEffectParam(effectId, "softMakeup", softMakeup);
+        if (hardThreshold != null) pipeline.setEffectParam(effectId, "hardThreshold", hardThreshold);
+        if (hardRatio != null) pipeline.setEffectParam(effectId, "hardRatio", hardRatio);
+        if (hardAttack != null) pipeline.setEffectParam(effectId, "hardAttack", hardAttack);
+        if (hardRelease != null) pipeline.setEffectParam(effectId, "hardRelease", hardRelease);
+        if (hardMakeup != null) pipeline.setEffectParam(effectId, "hardMakeup", hardMakeup);
+        if (wiring != null) pipeline.setEffectParam(effectId, "wiring", wiring);
+        if (phase != null) pipeline.setEffectParam(effectId, "phase", phase);
         if (gain60 != null) pipeline.setEffectParam(effectId, "gain-60", gain60);
         if (q60 != null) pipeline.setEffectParam(effectId, "q-60", q60);
         if (gain200 != null) pipeline.setEffectParam(effectId, "gain-200", gain200);
@@ -237,11 +260,6 @@ public class AudioPipelineResource {
         if (q8000 != null) pipeline.setEffectParam(effectId, "q-8000", q8000);
         if (gain12000 != null) pipeline.setEffectParam(effectId, "gain-12000", gain12000);
         if (q12000 != null) pipeline.setEffectParam(effectId, "q-12000", q12000);
-        if (octaveDown2 != null) pipeline.setEffectParam(effectId, "octaveDown2", octaveDown2);
-        if (octaveDown1 != null) pipeline.setEffectParam(effectId, "octaveDown1", octaveDown1);
-        if (octaveUp1 != null) pipeline.setEffectParam(effectId, "octaveUp1", octaveUp1);
-        if (octaveUp2 != null) pipeline.setEffectParam(effectId, "octaveUp2", octaveUp2);
-        if (dry != null) pipeline.setEffectParam(effectId, "dry", dry);
         if (semitones != null) pipeline.setEffectParam(effectId, "semitones", semitones);
         if (cents != null) pipeline.setEffectParam(effectId, "cents", cents);
         if (windowMs != null) pipeline.setEffectParam(effectId, "windowMs", windowMs);

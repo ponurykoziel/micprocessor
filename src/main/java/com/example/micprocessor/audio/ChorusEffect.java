@@ -7,7 +7,7 @@ import java.util.Map;
  * Chorus effect using multiple modulated delay lines.
  * <p>
  * Params: rate (0.1–5 Hz), depth (0–100%), delay (1–20 ms),
- *         feedback (0–50%), voices (1–4).
+ *         feedback (0–50%), voices (1–20), spread (0–100%).
  * </p>
  */
 public class ChorusEffect implements AudioEffect {
@@ -16,7 +16,8 @@ public class ChorusEffect implements AudioEffect {
     private double depth = 60;       // 0–100%
     private double delayMs = 8;      // 1–20 ms
     private double feedback = 20;    // 0–90%
-    private int voices = 2;          // 1–4
+    private int voices = 2;          // 1–20
+    private double spread = 50;      // 0–100%, maps to pow 0.2–5.0
 
     private boolean bypass;
     private double mix = 50;
@@ -94,8 +95,12 @@ public class ChorusEffect implements AudioEffect {
             case "voices" -> {
                 int v = (int) value;
                 if (v < 1) v = 1;
-                if (v > 4) v = 4;
+                if (v > 20) v = 20;
                 if (v != this.voices) { this.voices = v; allocVoices(); }
+            }
+            case "spread" -> {
+                this.spread = Math.max(0, Math.min(100, value));
+                allocVoices();
             }
             case "mix" -> setMix(value);
         }
@@ -109,6 +114,7 @@ public class ChorusEffect implements AudioEffect {
             case "delay" -> delayMs;
             case "feedback" -> feedback;
             case "voices" -> voices;
+            case "spread" -> spread;
             case "mix" -> mix;
             default -> 0;
         };
@@ -127,6 +133,7 @@ public class ChorusEffect implements AudioEffect {
         m.put("delay", delayMs);
         m.put("feedback", feedback);
         m.put("voices", (double) voices);
+        m.put("spread", spread);
         m.put("mix", mix);
         return m;
     }
@@ -140,8 +147,12 @@ public class ChorusEffect implements AudioEffect {
 
     private void allocVoices() {
         this.lfoPhases = new double[voices];
+        // Map spread 0–100 → pow 0.2–5.0
+        double pow = 0.2 + (spread / 100.0) * (5.0 - 0.2);
         for (int v = 0; v < voices; v++) {
-            lfoPhases[v] = v * (2.0 * Math.PI / voices);
+            double t = (voices == 1) ? 0.0 : (double) v / (voices - 1);
+            double curved = Math.pow(t, pow);
+            lfoPhases[v] = curved * 2.0 * Math.PI;
         }
     }
 }
