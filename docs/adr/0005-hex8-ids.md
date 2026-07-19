@@ -4,21 +4,20 @@
 Accepted
 
 ## Context
-Gauge is used by both a human and an LLM daemon (ADR 3). The LLM reads, writes, and references entity IDs in its context window. The ID format directly impacts the LLM's ability to work with them accurately.
+MicProcessor's entities (presets) need unique identifiers. The ID format should be compact, human-readable, and easy to reference in logs and the UI.
 
 ## Decision
-Business entities (projects, issues, tasklists, tasks) use **globally unique, sequential 8-digit hexadecimal IDs** (e.g., `00000001`, `00000562`). Users and API keys remain on UUIDs.
+Business entities (presets) use **globally unique, sequential 8-digit hexadecimal IDs** (e.g., `00000001`, `00000562`). Users remain on UUIDs.
 
 ## Rationale
-- **8 hex digits** provide optimal semantic distance for LLMs: they look obviously like identifiers, LLMs are trained on distinguishing details in such values, and they're short enough for LLMs to operate on with ease
-- UUIDs are too long — they waste context window and are harder for LLMs to distinguish at a glance
-- Plain integers carry non-ID semantics (numerals, ordering) that confuse LLM interpretation
-- Global sequential counter prevents subtle collisions like mixing entities with similar IDs across tables
+- **8 hex digits** are short, visually distinct, and easy to copy/paste
+- UUIDs are too long — they waste log space and are harder to distinguish at a glance
+- Plain integers carry non-ID semantics (numerals, ordering) that could confuse interpretation
+- Global sequential counter prevents collisions across entity types
 
 ## Consequences
-- `IdProvider` scans all 4 managed tables on startup to find the highest existing hex-8 ID and resumes the counter
-- If any non-hex-8 ID is found, the provider falls back to UUID mode — migration required
-- `IdMigrationService` exists as a one-time tool to convert UUIDs to hex-8, guarded by a JVM flag (`angelitrack.migration.i-know-what-i-am-doing`)
-- `IdProviderHolder` bridges CDI into static entity factory methods (`Project.create()`, etc.)
+- `IdProvider` scans the `preset` table on startup to find the highest existing hex-8 ID and resumes the counter
+- If any non-hex-8 ID is found, the provider falls back to UUID mode
+- `IdProviderHolder` bridges CDI into static entity factory methods (`Preset.create()`, etc.)
 - Counter overflow at `0xFFFFFFFF` triggers UUID fallback — effectively never for singular tenant
-- User and ApiKey entities remain UUID — they are not referenced by LLMs in the same way
+- User entity remains UUID — it is not a business entity referenced in daily operation
