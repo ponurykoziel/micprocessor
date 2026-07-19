@@ -61,14 +61,18 @@ function log(msg, color) {
     }).catch(function() {});
 }
 
+var pendingPosts = 0;
+
 function post(path, data) {
     var body = new URLSearchParams();
     for (var k in data) { body.append(k, data[k]); }
+    pendingPosts++;
     return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body })
         .then(function(r) {
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.json();
-        });
+        })
+        .finally(function() { pendingPosts--; });
 }
 
 // ── Effect grid rendering ────────────────────────────────────
@@ -97,8 +101,8 @@ function renderEffectGrid(chain) {
         html += '</div>';
         html += '<div style="margin-top:4px;display:flex;align-items:center;gap:8px;">';
         html += '<button class="btn-small ' + (bypassed ? 'btn-good' : 'btn-warning') + ' effect-bypass" onclick="toggleBypass(' + e.id + ')">' + (bypassed ? '⚡ Bypassed' : '⚡ Bypass') + '</button>';
-        html += '<span class="muted small" style="flex-shrink:0;">Mix</span>';
-        html += '<input type="range" min="0" max="100" value="' + (e.mix != null ? e.mix : 100) + '" data-key="mix" style="flex:1;" title="Wet/Dry Mix">';
+        html += '<span class="muted small" style="flex-shrink:0;">Mix <span id="mix-val-' + e.id + '">' + (e.mix != null ? e.mix : 100) + '%</span></span>';
+        html += '<input type="range" min="0" max="100" value="' + (e.mix != null ? e.mix : 100) + '" data-key="mix" data-caption="mix-val-' + e.id + '" data-format="%" style="flex:1;" title="Wet/Dry Mix">';
         html += '</div>';
         html += '</div>';
     });
@@ -317,21 +321,48 @@ function removeEffect(id) {
 
 function toggleBypass(id) {
     var tile = document.querySelector('.effect-tile[data-effect-id="' + id + '"]');
+    if (!tile) return;
     var currentlyBypassed = tile.classList.contains('bypassed');
     var newBypass = !currentlyBypassed;
     post('/api/audio/effects/' + id + '/bypass', { bypass: newBypass }).then(function() {
-        refreshChain();
+        // Update locally — no full re-render
+        if (newBypass) {
+            tile.classList.add('bypassed');
+        } else {
+            tile.classList.remove('bypassed');
+        }
+        var btn = tile.querySelector('.effect-bypass');
+        if (btn) {
+            btn.textContent = newBypass ? '⚡ Bypassed' : '⚡ Bypass';
+            btn.className = 'btn-small ' + (newBypass ? 'btn-good' : 'btn-warning') + ' effect-bypass';
+        }
     }).catch(function(){});
 }
 
 function setEffectSize(id, w, h) {
     effectSizes[id] = {w: w, h: h};
-    refreshChain();
+    // Update locally — no full re-render
+    var tile = document.querySelector('.effect-tile[data-effect-id="' + id + '"]');
+    if (!tile) return;
+    // Update size class
+    tile.className = tile.className.replace(/size-\d+/g, 'size-' + w);
+    // Update grid-row style
+    tile.style.gridRow = 'span ' + h;
+    // Update button active states
+    tile.querySelectorAll('.tile-size-btn').forEach(function(btn) {
+        btn.classList.remove('active');
+    });
+    var activeBtn = tile.querySelector('.tile-size-btn[onclick*="setEffectSize(' + id + ',' + w + ',' + h + ')"]');
+    if (activeBtn) activeBtn.classList.add('active');
 }
 
 // ── Chain refresh ─────────────────────────────────────────────
 
 function refreshChain() {
+    if (pendingPosts > 0) {
+        setTimeout(refreshChain, 50);
+        return;
+    }
     fetch('/api/audio/chain').then(function(r) { return r.json(); }).then(function(chain) {
         renderEffectGrid(chain);
     }).catch(function(){});
