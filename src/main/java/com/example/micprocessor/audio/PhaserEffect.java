@@ -18,6 +18,7 @@ public class PhaserEffect implements AudioEffect {
 
     private boolean bypass;
     private double mix = 100;
+    private final TrimFilter trim = new TrimFilter();
 
     // All-pass state
     private double[] x1, x2, y1, y2;
@@ -30,9 +31,11 @@ public class PhaserEffect implements AudioEffect {
         allocStages();
     }
 
+    @Override public TrimFilter getTrimFilter() { return trim; }
     @Override
     public void setSampleRate(double sampleRate) {
         this.sampleRate = sampleRate;
+        trim.setSampleRate(sampleRate);
     }
 
     @Override
@@ -71,7 +74,7 @@ public class PhaserEffect implements AudioEffect {
             }
             prevOut = x;
 
-            float wet = (float) x;
+            float wet = trim.processSample((float) x);
             samples[i] = dryF * dry + wetF * wet;
         }
     }

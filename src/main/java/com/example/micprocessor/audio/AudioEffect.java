@@ -51,4 +51,11 @@ public interface AudioEffect {
      * should override to recompute coefficients.
      */
     default void setSampleRate(double sampleRate) {}
+
+    /**
+     * Get the shared wet-channel trim filter for this effect.
+     * Default returns {@code null} — effects that want trim filtering
+     * should override to return their {@link TrimFilter} instance.
+     */
+    default TrimFilter getTrimFilter() { return null; }
 }

@@ -6,7 +6,7 @@ import java.util.Map;
 /**
  * Octaver — generates sub and upper octaves from the input signal.
  * <p>
- * Octave-down uses zero-crossing flip-flop → square wave → lowpass.
+ * Octave-down uses a pre-filtered zero-crossing flip-flop → square wave → lowpass.
  * Octave-up uses full-wave rectification (abs) and squared rectification.
  * </p>
  * <p>
@@ -24,14 +24,20 @@ public class OctaverEffect implements AudioEffect {
 
     private boolean bypass;
     private double mix = 100;
+    private final TrimFilter trim = new TrimFilter();
+
+    // Pre-filter: lowpass ~300 Hz to clean up input before ZC detection
+    private double preLpState;
+    private double preLpCoeff;
 
     // Octave-down state
     private boolean flipFlop1;
     private boolean flipFlop2;
-    private double prevIn1;          // previous input for ZC detect (od1)
+    private double prevIn1;          // previous pre-filtered input for ZC detect (od1)
     private double prevIn2;          // previous lp1 for ZC detect (od2)
     private double lp1, lp2;         // lowpass states for smoothing squares
-    private double lpCoeff;          // computed from cutoff
+    private double lpCoeff1;         // ~400 Hz for od1
+    private double lpCoeff2;         // ~200 Hz for od2
 
     // Octave-up-2 state
     private double hpState;          // highpass state for DC removal
@@ -43,9 +49,11 @@ public class OctaverEffect implements AudioEffect {
         recalc();
     }
 
+    @Override public TrimFilter getTrimFilter() { return trim; }
     @Override
     public void setSampleRate(double sampleRate) {
         this.sampleRate = sampleRate;
+        trim.setSampleRate(sampleRate);
         recalc();
     }
 
@@ -58,7 +66,9 @@ public class OctaverEffect implements AudioEffect {
         double ou1 = octaveUp1 / 100.0;
         double ou2 = octaveUp2 / 100.0;
         double dryG = dry / 100.0;
-        double lpc = lpCoeff;
+        double preLpc = preLpCoeff;
+        double lpc1 = lpCoeff1;
+        double lpc2 = lpCoeff2;
         double hpc = hpCoeff;
         float wetF = (float) (mix / 100.0);
         float dryF = 1.0f - wetF;
@@ -69,27 +79,33 @@ public class OctaverEffect implements AudioEffect {
         double pi2 = prevIn2;
         double l1 = lp1;
         double l2 = lp2;
+        double preLp = preLpState;
         double hp = hpState;
 
         for (int i = 0; i < count; i++) {
             float drySample = samples[i];
             double x = drySample;
 
-            // ── Octave down 1: zero-crossing → flip-flop ──
-            if ((x >= 0 && pi1 < 0) || (x < 0 && pi1 >= 0)) {
+            // ── Pre-filter: lowpass ~300 Hz to remove harmonics ──
+            preLp += preLpc * (x - preLp);
+            double clean = preLp;
+
+            // ── Octave down 1: zero-crossing on pre-filtered signal → flip-flop ──
+            // Hysteresis: only trigger ZC when crossing exceeds a small threshold
+            if ((clean >= 0.01 && pi1 < -0.01) || (clean <= -0.01 && pi1 > 0.01)) {
                 ff1 = !ff1;
             }
-            pi1 = x;
+            pi1 = clean;
             double sq1 = ff1 ? 1.0 : -1.0;
-            l1 += lpc * (sq1 - l1);  // lowpass smooth
+            l1 += lpc1 * (sq1 - l1);  // lowpass smooth ~400 Hz
 
             // ── Octave down 2: ZC on lp1 → flip-flop ──
-            if ((l1 >= 0 && pi2 < 0) || (l1 < 0 && pi2 >= 0)) {
+            if ((l1 >= 0.01 && pi2 < -0.01) || (l1 <= -0.01 && pi2 > 0.01)) {
                 ff2 = !ff2;
             }
             pi2 = l1;
             double sq2 = ff2 ? 1.0 : -1.0;
-            l2 += lpc * (sq2 - l2);
+            l2 += lpc2 * (sq2 - l2);  // lowpass smooth ~200 Hz
 
             // ── Octave up 1: full-wave rectification ──
             double rect1 = Math.abs(x);
@@ -106,7 +122,7 @@ public class OctaverEffect implements AudioEffect {
                        + ou1 * rect1
                        + ou2 * rect2;
 
-            samples[i] = dryF * drySample + wetF * (float) wet;
+            samples[i] = dryF * drySample + wetF * trim.processSample((float) wet);
         }
 
         flipFlop1 = ff1;
@@ -115,6 +131,7 @@ public class OctaverEffect implements AudioEffect {
         prevIn2 = pi2;
         lp1 = l1;
         lp2 = l2;
+        preLpState = preLp;
         hpState = hp;
     }
 
@@ -161,11 +178,22 @@ public class OctaverEffect implements AudioEffect {
     }
 
     private void recalc() {
-        // Lowpass ~800 Hz for smoothing the square waves
-        double fc = 800;
-        double rc = 1.0 / (2.0 * Math.PI * fc);
         double dt = 1.0 / sampleRate;
-        this.lpCoeff = dt / (rc + dt);
+
+        // Pre-filter: lowpass ~300 Hz
+        double preFc = 300;
+        double preRc = 1.0 / (2.0 * Math.PI * preFc);
+        this.preLpCoeff = dt / (preRc + dt);
+
+        // Lowpass ~400 Hz for smoothing od1 square wave
+        double fc1 = 400;
+        double rc1 = 1.0 / (2.0 * Math.PI * fc1);
+        this.lpCoeff1 = dt / (rc1 + dt);
+
+        // Lowpass ~200 Hz for smoothing od2 square wave
+        double fc2 = 200;
+        double rc2 = 1.0 / (2.0 * Math.PI * fc2);
+        this.lpCoeff2 = dt / (rc2 + dt);
 
         // Highpass ~40 Hz for DC blocking on octave-up-2
         double hpFc = 40;

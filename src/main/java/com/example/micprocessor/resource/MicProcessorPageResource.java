@@ -56,49 +56,21 @@ public class MicProcessorPageResource {
     }
 
     @GET
-    @Path("/ui/clips")
+    @Path("/ui/pipeline")
     @Produces(MediaType.TEXT_HTML)
-    public Response clips() {
-        org.thymeleaf.context.Context ctx = new org.thymeleaf.context.Context();
-        ctx.setVariable("isAdmin", isAdmin());
-        return Response.ok(templateEngine.process("clips", ctx)).build();
-    }
-
-    @GET
-    @Path("/ui/clips/new")
-    @Produces(MediaType.TEXT_HTML)
-    public Response createClip() {
-        org.thymeleaf.context.Context ctx = new org.thymeleaf.context.Context();
-        ctx.setVariable("isAdmin", isAdmin());
-        return Response.ok(templateEngine.process("createClip", ctx)).build();
-    }
-
-    @GET
-    @Path("/ui/live")
-    @Produces(MediaType.TEXT_HTML)
-    public Response live() {
-        org.thymeleaf.context.Context ctx = new org.thymeleaf.context.Context();
-        ctx.setVariable("isAdmin", isAdmin());
-        return Response.ok(templateEngine.process("live", ctx)).build();
-    }
-
-    @GET
-    @Path("/ui/server-live")
-    @Produces(MediaType.TEXT_HTML)
-    public Response serverLive() {
+    public Response pipeline() {
         org.thymeleaf.context.Context ctx = new org.thymeleaf.context.Context();
         ctx.setVariable("isAdmin", isAdmin());
         return Response.ok(templateEngine.process("serverLive", ctx)).build();
     }
 
     @GET
-    @Path("/ui/clips/{id}")
+    @Path("/ui/log")
     @Produces(MediaType.TEXT_HTML)
-    public Response clipDetail(@jakarta.ws.rs.PathParam("id") String id) {
+    public Response logPage() {
         org.thymeleaf.context.Context ctx = new org.thymeleaf.context.Context();
-        ctx.setVariable("clipId", id);
         ctx.setVariable("isAdmin", isAdmin());
-        return Response.ok(templateEngine.process("clipDetail", ctx)).build();
+        return Response.ok(templateEngine.process("log", ctx)).build();
     }
 
     @POST

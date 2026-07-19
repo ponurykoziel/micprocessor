@@ -15,13 +15,16 @@ public class RingModulatorEffect implements AudioEffect {
 
     private boolean bypass;
     private double mix = 50;
+    private final TrimFilter trim = new TrimFilter();
 
     private double phase;
     private double sampleRate = 44100;
 
+    @Override public TrimFilter getTrimFilter() { return trim; }
     @Override
     public void setSampleRate(double sampleRate) {
         this.sampleRate = sampleRate;
+        trim.setSampleRate(sampleRate);
     }
 
     @Override
@@ -40,7 +43,7 @@ public class RingModulatorEffect implements AudioEffect {
             ph += 2.0 * Math.PI * freq / sr;
             if (ph > 2.0 * Math.PI) ph -= 2.0 * Math.PI;
 
-            float wet = dry * (float) Math.sin(ph);
+            float wet = trim.processSample(dry * (float) Math.sin(ph));
             samples[i] = dryF * dry + wetF * wet;
         }
 

@@ -25,6 +25,7 @@ public class NoiseGateEffect implements AudioEffect {
 
     private boolean bypass;
     private double mix = 100;
+    private final TrimFilter trim = new TrimFilter();
 
     private double env;
     private double attackCoeff;
@@ -38,9 +39,11 @@ public class NoiseGateEffect implements AudioEffect {
 
     public NoiseGateEffect() { recalc(); }
 
+    @Override public TrimFilter getTrimFilter() { return trim; }
     @Override
     public void setSampleRate(double sampleRate) {
         this.sampleRate = sampleRate;
+        trim.setSampleRate(sampleRate);
         recalc();
     }
 
@@ -79,7 +82,7 @@ public class NoiseGateEffect implements AudioEffect {
                 gain = redLin;
             }
 
-            float wet = (float) (dry * gain);
+            float wet = trim.processSample((float) (dry * gain));
             samples[i] = dryF * dry + wetF * wet;
         }
 

@@ -24,6 +24,7 @@ public class PitchShifterEffect implements AudioEffect {
 
     private boolean bypass;
     private double mix = 100;
+    private final TrimFilter trim = new TrimFilter();
 
     // DSP state
     private double[] buffer;
@@ -36,6 +37,9 @@ public class PitchShifterEffect implements AudioEffect {
     private int crossfadeSize;
     private double pitchRatio;
     private double sampleRate = 44100;
+
+    @Override public TrimFilter getTrimFilter() { return trim; }
+    @Override public void setSampleRate(double sampleRate) { trim.setSampleRate(sampleRate); }
 
     public PitchShifterEffect() {
         recalc();
@@ -78,19 +82,27 @@ public class PitchShifterEffect implements AudioEffect {
             int ib2 = (ib + 1 + size) % size;
             double sampB = buffer[ib1] * (1.0 - fracB) + buffer[ib2] * fracB;
 
-            // ── Crossfade: triangular window ──
-            double fade;
+            // ── Crossfade: A fades out (1→0), B fades in (0→1) ──
+            // At gc=0: A=1, B=0. At gc=gs-1: A=0, B=1.
+            double windowA, windowB;
             if (gc < cfs) {
-                fade = gc / (double) cfs;            // fade in B
-            } else if (gc > gs - cfs) {
-                fade = (gs - gc) / (double) cfs;     // fade out B
+                // A=1, B ramps 0→1
+                windowA = 1.0;
+                windowB = gc / (double) cfs;
+            } else if (gc >= gs - cfs) {
+                // A ramps 1→0, B=1
+                windowA = (gs - gc) / (double) cfs;
+                windowB = 1.0;
             } else {
-                fade = 1.0;                           // full B
+                windowA = 1.0;
+                windowB = 1.0;
             }
-            if (fade < 0) fade = 0;
-            if (fade > 1) fade = 1;
+            if (windowA < 0) windowA = 0;
+            if (windowB < 0) windowB = 0;
+            if (windowA > 1) windowA = 1;
+            if (windowB > 1) windowB = 1;
 
-            double wet = sampA * (1.0 - fade) + sampB * fade;
+            double wet = sampA * windowA + sampB * windowB;
 
             // ── Advance read pointers at pitch-shifted rate ──
             rpA += ratio;
@@ -100,25 +112,19 @@ public class PitchShifterEffect implements AudioEffect {
             // ── Grain boundary ──
             if (gc >= gs) {
                 gc = 0;
-                rpA = rpB;
-                rpB = rpA + gs / 2.0;
+                // Reposition both pointers relative to write head.
+                // At this moment windowA≈0 (A is silent), windowB≈1 (B is full).
+                // So we can jump A anywhere — it's inaudible.
+                // B becomes the new "A" (continuous), and the old A (reset)
+                // becomes the new "B".
+                double safeDist = gs + cfs + 4;
+                double newBase = wp - safeDist;
+                if (newBase < 0) newBase += size;
+                rpA = newBase;           // new A (was old B's role, but we reset both)
+                rpB = (newBase + gs / 2.0) % size;  // new B, half a grain ahead
             }
 
-            // ── Keep read pointers in valid range vs write head ──
-            double distA = wp - rpA;
-            if (distA < 0) distA += size;
-            double distB = wp - rpB;
-            if (distB < 0) distB += size;
-
-            double minDist = cfs + 2;
-            double maxDist = size - gs - 2;
-
-            if (distA < minDist) { rpA -= gs; if (rpA < 0) rpA += size; }
-            if (distB < minDist) { rpB -= gs; if (rpB < 0) rpB += size; }
-            if (distA > maxDist) { rpA += gs; if (rpA >= size) rpA -= size; }
-            if (distB > maxDist) { rpB += gs; if (rpB >= size) rpB -= size; }
-
-            samples[i] = dryF * dry + wetF * (float) wet;
+            samples[i] = dryF * dry + wetF * trim.processSample((float) wet);
         }
 
         writePos = wp;
@@ -177,40 +183,29 @@ public class PitchShifterEffect implements AudioEffect {
         if (crossfadeSize < 2) crossfadeSize = 2;
         if (crossfadeSize > grainSize / 2) crossfadeSize = grainSize / 2;
 
-        // If grain size changed mid-stream, realign read pointers
-        // to avoid misaligned grain boundaries and glitches.
         if (buffer != null && grainSize != oldGs) {
             realignReadPointers();
         }
     }
 
     private void allocBuffer() {
-        // ~250ms buffer for safe read-ahead/behind
-        this.bufferSize = (int) (sampleRate * 0.25);
+        // ~1 second buffer for plenty of headroom
+        this.bufferSize = (int) (sampleRate * 1.0);
         this.buffer = new double[bufferSize];
 
-        // Place write head far enough ahead that read pointers
-        // start at a safe distance — avoids the correction logic
-        // jumping them backward into the uninitialized (zero) region.
-        int safeMargin = grainSize + crossfadeSize + 2;
+        int safeMargin = grainSize + crossfadeSize + 4;
         this.writePos = safeMargin % bufferSize;
-
         this.readPosA = 0;
         this.readPosB = grainSize / 2.0;
         this.grainCounter = 0;
     }
 
-    /**
-     * Reset grain state so read pointers are safely behind the current
-     * write head. Called when grain size changes mid-stream.
-     */
     private void realignReadPointers() {
         int size = bufferSize;
         int gs = grainSize;
         int cfs = crossfadeSize;
-        int safeMargin = gs + cfs + 2;
+        int safeMargin = gs + cfs + 4;
 
-        // Position read pointers safely behind the write head
         this.readPosA = (writePos - safeMargin + size) % size;
         this.readPosB = (readPosA + gs / 2.0) % size;
         this.grainCounter = 0;

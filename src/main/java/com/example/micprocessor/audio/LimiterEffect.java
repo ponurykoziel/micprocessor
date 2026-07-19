@@ -14,6 +14,7 @@ public class LimiterEffect implements AudioEffect {
 
     private boolean bypass;
     private double mix = 100;
+    private final TrimFilter trim = new TrimFilter();
 
     private double thresholdLinear;
     private double releaseCoeff;
@@ -23,9 +24,11 @@ public class LimiterEffect implements AudioEffect {
 
     public LimiterEffect() { recalc(); }
 
+    @Override public TrimFilter getTrimFilter() { return trim; }
     @Override
     public void setSampleRate(double sampleRate) {
         this.sampleRate = sampleRate;
+        trim.setSampleRate(sampleRate);
         recalc();
     }
 
@@ -47,7 +50,7 @@ public class LimiterEffect implements AudioEffect {
             if (targetGain < gs) gs = targetGain;
             else gs += rel * (targetGain - gs);
 
-            float wet = (float) (dry * gs);
+            float wet = trim.processSample((float) (dry * gs));
             samples[i] = dryF * dry + wetF * wet;
         }
 

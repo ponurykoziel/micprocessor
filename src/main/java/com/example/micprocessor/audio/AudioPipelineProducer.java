@@ -9,7 +9,7 @@ import org.jboss.logging.Logger;
  * CDI producer that selects the active {@link AudioPipeline} implementation.
  * <p>
  * When {@code micprocessor.audio.enabled} is {@code true} (the default),
- * a {@link RealAudioPipeline} backed by {@code javax.sound.sampled} is used.
+ * a {@link PluggableAudioPipeline} backed by {@code javax.sound.sampled} is used.
  * When {@code false}, a {@link MockAudioPipeline} with fake devices and
  * in-memory state is used instead.
  * </p>
@@ -40,8 +40,8 @@ public class AudioPipelineProducer {
                 p = instance;
                 if (p == null) {
                     if (audioEnabled) {
-                        LOG.info("Audio enabled — creating RealAudioPipeline (no hardware touched yet)");
-                        p = new RealAudioPipeline();
+                        LOG.info("Audio enabled — creating PluggableAudioPipeline (no hardware touched yet)");
+                        p = new PluggableAudioPipeline();
                     } else {
                         LOG.info("Audio disabled — creating MockAudioPipeline");
                         p = new MockAudioPipeline();

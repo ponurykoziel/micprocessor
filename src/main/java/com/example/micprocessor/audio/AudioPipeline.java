@@ -38,9 +38,21 @@ public interface AudioPipeline {
     Double getOutputPeakDb();
     Double getOutputRmsDb();
 
+    /** LUFS (loudness) for input. */
+    Double getInputLufs();
+
+    /** LUFS (loudness) for output. */
+    Double getOutputLufs();
+
+    /** True if input signal clipped (peak > 0 dBFS) in the last window. */
+    boolean isInputClipping();
+
+    /** True if output signal clipped (peak > 0 dBFS) in the last window. */
+    boolean isOutputClipping();
+
     // ── Effect chain ────────────────────────────────────────────────
 
-    /** Set a parameter on a specific effect by its UI effectId. */
+    /** Set a parameter on a specific effect by its chain ID. */
     void setEffectParam(int effectId, String key, double value);
 
     /** Bypass or un-bypass a specific effect. */
@@ -48,4 +60,13 @@ public interface AudioPipeline {
 
     /** Get all effect states for the status API. */
     Map<Integer, Map<String, Object>> getEffectStates();
+
+    /** Get the underlying effect chain (for add/remove/reorder). */
+    EffectChain getChain();
+
+    /** Set a trim parameter on a specific effect's wet-channel filter. */
+    void setEffectTrimParam(int effectId, String key, double value);
+
+    /** Bypass or un-bypass a specific effect's trim filter. */
+    void setEffectTrimBypass(int effectId, boolean bypass);
 }

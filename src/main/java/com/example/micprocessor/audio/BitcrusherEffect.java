@@ -16,14 +16,17 @@ public class BitcrusherEffect implements AudioEffect {
 
     private boolean bypass;
     private double mix = 50;
+    private final TrimFilter trim = new TrimFilter();
 
     private double holdSample;
     private double phase;
     private double sampleRate = 44100;
 
+    @Override public TrimFilter getTrimFilter() { return trim; }
     @Override
     public void setSampleRate(double sampleRate) {
         this.sampleRate = sampleRate;
+        trim.setSampleRate(sampleRate);
     }
 
     @Override
@@ -48,7 +51,7 @@ public class BitcrusherEffect implements AudioEffect {
                 held = Math.round(dry * levels) / levels;
             }
 
-            float wet = (float) held;
+            float wet = trim.processSample((float) held);
             samples[i] = dryF * dry + wetF * wet;
         }
 

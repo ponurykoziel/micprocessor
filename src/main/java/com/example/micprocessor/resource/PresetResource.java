@@ -47,7 +47,7 @@ public class PresetResource {
         );
         p.persist();
         LOG.infof("Preset saved: %s (%s)", p.name, p.id);
-        return Response.seeOther(URI.create("/ui/server-live")).build();
+        return Response.seeOther(URI.create("/ui/pipeline")).build();
     }
 
     @POST
@@ -81,6 +81,6 @@ public class PresetResource {
         String name = p.name;
         p.delete();
         LOG.infof("Preset deleted: %s (%s)", name, id);
-        return Response.seeOther(URI.create("/ui/server-live")).build();
+        return Response.seeOther(URI.create("/ui/pipeline")).build();
     }
 }

@@ -18,6 +18,8 @@ public class EqEffect implements AudioEffect {
     private final double[] gains = new double[8];
     private final double[] qs = new double[8];
     private boolean bypass;
+    private double mix = 100;
+    private final TrimFilter trim = new TrimFilter();
     private double sampleRate = 44100;
 
     public EqEffect() {
@@ -28,65 +30,64 @@ public class EqEffect implements AudioEffect {
         }
     }
 
-    /** Must be called before processing to set the sample rate. */
+    @Override public TrimFilter getTrimFilter() { return trim; }
+    @Override
     public void setSampleRate(double sr) {
         this.sampleRate = sr;
-        for (int i = 0; i < 8; i++) {
-            designBand(i);
-        }
+        trim.setSampleRate(sr);
+        for (int i = 0; i < 8; i++) designBand(i);
     }
 
     @Override
     public void process(float[] samples, int count) {
         if (bypass) return;
-        for (int i = 0; i < 8; i++) {
-            if (gains[i] == 0) continue;
-            Biquad f = filters[i];
-            for (int n = 0; n < count; n++) {
-                samples[n] = (float) f.process(samples[n]);
+        float wetF = (float) (mix / 100.0);
+        float dryF = 1.0f - wetF;
+
+        for (int i = 0; i < count; i++) {
+            float dry = samples[i];
+            float wet = dry;
+            for (int b = 0; b < 8; b++) {
+                if (gains[b] == 0) continue;
+                wet = (float) filters[b].process(wet);
             }
+            samples[i] = dryF * dry + wetF * trim.processSample(wet);
         }
     }
 
     @Override
     public void setParam(String key, double value) {
-        // key format: "gain-60", "q-60", "gain-200", etc.
         if (key.startsWith("gain-")) {
             int freq = Integer.parseInt(key.substring(5));
             int idx = freqIndex(freq);
-            if (idx >= 0) {
-                gains[idx] = Math.max(-18, Math.min(18, value));
-                designBand(idx);
-            }
+            if (idx >= 0) { gains[idx] = Math.max(-18, Math.min(18, value)); designBand(idx); }
         } else if (key.startsWith("q-")) {
             int freq = Integer.parseInt(key.substring(2));
             int idx = freqIndex(freq);
-            if (idx >= 0) {
-                qs[idx] = Math.max(0.1, Math.min(10, value));
-                designBand(idx);
-            }
+            if (idx >= 0) { qs[idx] = Math.max(0.1, Math.min(10, value)); designBand(idx); }
+        } else if ("mix".equals(key)) {
+            setMix(value);
         }
     }
 
     @Override
     public double getParam(String key) {
         if (key.startsWith("gain-")) {
-            int freq = Integer.parseInt(key.substring(5));
-            int idx = freqIndex(freq);
+            int idx = freqIndex(Integer.parseInt(key.substring(5)));
             return idx >= 0 ? gains[idx] : 0;
         } else if (key.startsWith("q-")) {
-            int freq = Integer.parseInt(key.substring(2));
-            int idx = freqIndex(freq);
+            int idx = freqIndex(Integer.parseInt(key.substring(2)));
             return idx >= 0 ? qs[idx] : 1.0;
+        } else if ("mix".equals(key)) {
+            return mix;
         }
         return 0;
     }
 
-    @Override
-    public void setBypass(boolean bypass) { this.bypass = bypass; }
-
-    @Override
-    public boolean isBypassed() { return bypass; }
+    @Override public void setBypass(boolean bypass) { this.bypass = bypass; }
+    @Override public boolean isBypassed() { return bypass; }
+    @Override public void setMix(double mix) { this.mix = Math.max(0, Math.min(100, mix)); }
+    @Override public double getMix() { return mix; }
 
     @Override
     public Map<String, Double> getParams() {
@@ -95,6 +96,7 @@ public class EqEffect implements AudioEffect {
             m.put("gain-" + (int) FREQS[i], gains[i]);
             m.put("q-" + (int) FREQS[i], qs[i]);
         }
+        m.put("mix", mix);
         return m;
     }
 
@@ -112,8 +114,6 @@ public class EqEffect implements AudioEffect {
         filters[idx].designPeak(sampleRate, freq, q, gain);
     }
 
-    // ── Biquad filter ──────────────────────────────────────────────
-
     private static class Biquad {
         private double a0, a1, a2, b0, b1, b2;
         private double x1, x2, y1, y2;
@@ -130,7 +130,6 @@ public class EqEffect implements AudioEffect {
             a1 = -2.0 * Math.cos(w0);
             a2 = 1.0 - alpha / A;
 
-            // Normalize
             double invA0 = 1.0 / a0;
             b0 *= invA0; b1 *= invA0; b2 *= invA0;
             a1 *= invA0; a2 *= invA0;

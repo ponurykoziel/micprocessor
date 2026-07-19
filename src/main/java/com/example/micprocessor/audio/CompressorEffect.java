@@ -18,6 +18,7 @@ public class CompressorEffect implements AudioEffect {
 
     private boolean bypass;
     private double mix = 100;
+    private final TrimFilter trim = new TrimFilter();
 
     private double env;
     private double attackCoeff;
@@ -29,9 +30,11 @@ public class CompressorEffect implements AudioEffect {
 
     public CompressorEffect() { recalc(); }
 
+    @Override public TrimFilter getTrimFilter() { return trim; }
     @Override
     public void setSampleRate(double sampleRate) {
         this.sampleRate = sampleRate;
+        trim.setSampleRate(sampleRate);
         recalc();
     }
 
@@ -63,7 +66,7 @@ public class CompressorEffect implements AudioEffect {
                 gain = Math.pow(10.0, -grDb / 20.0);
             }
 
-            float wet = (float) (dry * gain * mkup);
+            float wet = trim.processSample((float) (dry * gain * mkup));
             samples[i] = dryF * dry + wetF * wet;
         }
 

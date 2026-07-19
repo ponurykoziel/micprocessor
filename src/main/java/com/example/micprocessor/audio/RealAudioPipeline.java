@@ -36,60 +36,23 @@ public class RealAudioPipeline implements AudioPipeline {
 
     // ── Level metering ──────────────────────────────────────────────
 
-    private volatile double inputPeakDb = Double.NEGATIVE_INFINITY;
-    private volatile double inputRmsDb = Double.NEGATIVE_INFINITY;
-    private volatile double outputPeakDb = Double.NEGATIVE_INFINITY;
-    private volatile double outputRmsDb = Double.NEGATIVE_INFINITY;
+    private final MeterEngine inputMeter = new MeterEngine();
+    private final MeterEngine outputMeter = new MeterEngine();
 
     // ── Effect chain ────────────────────────────────────────────────
 
-    private final Map<Integer, AudioEffect> effects = new ConcurrentHashMap<>();
-    private final List<Integer> chainOrder = new ArrayList<>();
+    private final EffectChain chain = new EffectChain();
 
     // ── Device enumeration ──────────────────────────────────────────
 
     @Override
     public List<Map<String, String>> listInputDevices() {
-        List<Map<String, String>> devices = new ArrayList<>();
-        Mixer.Info[] infos = AudioSystem.getMixerInfo();
-        for (Mixer.Info info : infos) {
-            try {
-                Mixer mixer = AudioSystem.getMixer(info);
-                for (Line.Info li : mixer.getTargetLineInfo()) {
-                    if (li instanceof DataLine.Info && ((DataLine.Info) li).getFormats().length > 0) {
-                        Map<String, String> d = new LinkedHashMap<>();
-                        d.put("name", info.getName());
-                        d.put("description", info.getDescription());
-                        d.put("vendor", info.getVendor());
-                        devices.add(d);
-                        break;
-                    }
-                }
-            } catch (Exception e) { /* skip */ }
-        }
-        return devices;
+        return JvmDeviceLister.listInputs();
     }
 
     @Override
     public List<Map<String, String>> listOutputDevices() {
-        List<Map<String, String>> devices = new ArrayList<>();
-        Mixer.Info[] infos = AudioSystem.getMixerInfo();
-        for (Mixer.Info info : infos) {
-            try {
-                Mixer mixer = AudioSystem.getMixer(info);
-                for (Line.Info li : mixer.getSourceLineInfo()) {
-                    if (li instanceof DataLine.Info && ((DataLine.Info) li).getFormats().length > 0) {
-                        Map<String, String> d = new LinkedHashMap<>();
-                        d.put("name", info.getName());
-                        d.put("description", info.getDescription());
-                        d.put("vendor", info.getVendor());
-                        devices.add(d);
-                        break;
-                    }
-                }
-            } catch (Exception e) { /* skip */ }
-        }
-        return devices;
+        return JvmDeviceLister.listOutputs();
     }
 
     // ── Pipeline lifecycle ──────────────────────────────────────────
@@ -123,7 +86,7 @@ public class RealAudioPipeline implements AudioPipeline {
             LOG.infof("Audio pipeline started. Input: %s, Output: %s, Format: %s, Effects: %d",
                     inputName != null ? inputName : "default",
                     outputName != null ? outputName : "default",
-                    format, effects.size());
+                    format, chain.size());
         } catch (LineUnavailableException e) {
             LOG.error("Failed to start audio pipeline", e);
             throw new RuntimeException("Audio device unavailable: " + e.getMessage(), e);
@@ -131,37 +94,19 @@ public class RealAudioPipeline implements AudioPipeline {
     }
 
     private void buildChain() {
-        effects.clear();
-        chainOrder.clear();
-
+        // Clear and rebuild with default effects
         // Map UI effectIds to effect instances
         // 1: EQ, 2: Gain, 3: Distortion, 4: Compressor1, 8: Compressor2,
         // 5: Limiter, 6: Delay, 7: Output Gain
         int[] ids = {1, 2, 3, 4, 8, 5, 6, 7};
-        for (int id : ids) {
-            AudioEffect fx = createEffect(id);
-            if (fx != null) {
-                // Pass sample rate to EQ
-                if (fx instanceof EqEffect eq && activeFormat != null) {
-                    eq.setSampleRate(activeFormat.getSampleRate());
-                }
-                effects.put(id, fx);
-                chainOrder.add(id);
+        String[] types = {"eq", "gain", "distortion", "compressor", "compressor",
+                          "limiter", "delay", "gain"};
+        for (int i = 0; i < ids.length; i++) {
+            AudioEffect fx = EffectChain.createEffect(types[i]);
+            if (fx instanceof EqEffect eq && activeFormat != null) {
+                eq.setSampleRate(activeFormat.getSampleRate());
             }
-        }
-    }
-
-    private AudioEffect createEffect(int effectId) {
-        switch (effectId) {
-            case 1:  return new EqEffect();          // Parametric EQ
-            case 2:  return new GainEffect();        // Input Gain
-            case 3:  return new DistortionEffect();  // Distortion
-            case 4:  return new CompressorEffect();  // Compressor 1
-            case 8:  return new CompressorEffect();  // Compressor 2
-            case 5:  return new LimiterEffect();     // Limiter
-            case 6:  return new DelayEffect();        // Delay
-            case 7:  return new GainEffect();        // Output Gain
-            default: return null;
+            chain.add(types[i], fx);
         }
     }
 
@@ -174,12 +119,8 @@ public class RealAudioPipeline implements AudioPipeline {
         if (micLine != null) { micLine.stop(); micLine.close(); micLine = null; }
         if (speakerLine != null) { speakerLine.stop(); speakerLine.close(); speakerLine = null; }
         activeFormat = null;
-        effects.clear();
-        chainOrder.clear();
-        inputPeakDb = Double.NEGATIVE_INFINITY;
-        inputRmsDb = Double.NEGATIVE_INFINITY;
-        outputPeakDb = Double.NEGATIVE_INFINITY;
-        outputRmsDb = Double.NEGATIVE_INFINITY;
+        inputMeter.reset();
+        outputMeter.reset();
         LOG.info("Audio pipeline stopped");
     }
 
@@ -207,38 +148,62 @@ public class RealAudioPipeline implements AudioPipeline {
 
     // ── Level metering ──────────────────────────────────────────────
 
-    @Override public Double getInputPeakDb() { double v = inputPeakDb; return Double.isInfinite(v) ? null : v; }
-    @Override public Double getInputRmsDb() { double v = inputRmsDb; return Double.isInfinite(v) ? null : v; }
-    @Override public Double getOutputPeakDb() { double v = outputPeakDb; return Double.isInfinite(v) ? null : v; }
-    @Override public Double getOutputRmsDb() { double v = outputRmsDb; return Double.isInfinite(v) ? null : v; }
+    @Override public Double getInputPeakDb()  { return inputMeter.getPeakDb(); }
+    @Override public Double getInputRmsDb()   { return inputMeter.getRmsDb(); }
+    @Override public Double getOutputPeakDb() { return outputMeter.getPeakDb(); }
+    @Override public Double getOutputRmsDb()  { return outputMeter.getRmsDb(); }
+    @Override public Double getInputLufs()    { return inputMeter.getLufs(); }
+    @Override public Double getOutputLufs()   { return outputMeter.getLufs(); }
+    @Override public boolean isInputClipping()  { return inputMeter.isClipping(); }
+    @Override public boolean isOutputClipping() { return outputMeter.isClipping(); }
 
     // ── Effect chain API ────────────────────────────────────────────
 
     @Override
     public void setEffectParam(int effectId, String key, double value) {
-        AudioEffect fx = effects.get(effectId);
-        if (fx != null) fx.setParam(key, value);
+        EffectChain.Entry entry = chain.getEntry(effectId);
+        if (entry != null) entry.effect().setParam(key, value);
     }
 
     @Override
     public void setEffectBypass(int effectId, boolean bypass) {
-        AudioEffect fx = effects.get(effectId);
-        if (fx != null) fx.setBypass(bypass);
+        EffectChain.Entry entry = chain.getEntry(effectId);
+        if (entry != null) entry.effect().setBypass(bypass);
     }
 
     @Override
     public Map<Integer, Map<String, Object>> getEffectStates() {
         Map<Integer, Map<String, Object>> result = new LinkedHashMap<>();
-        for (int id : chainOrder) {
-            AudioEffect fx = effects.get(id);
-            if (fx != null) {
-                Map<String, Object> state = new LinkedHashMap<>();
-                state.put("bypassed", fx.isBypassed());
-                state.put("params", fx.getParams());
-                result.put(id, state);
-            }
+        for (EffectChain.Entry e : chain.getEntries()) {
+            Map<String, Object> state = new LinkedHashMap<>();
+            state.put("type", e.type());
+            state.put("bypassed", e.effect().isBypassed());
+            state.put("mix", e.effect().getMix());
+            state.put("params", e.effect().getParams());
+            result.put(e.id(), state);
         }
         return result;
+    }
+
+    @Override
+    public EffectChain getChain() { return chain; }
+
+    @Override
+    public void setEffectTrimParam(int effectId, String key, double value) {
+        EffectChain.Entry entry = chain.getEntry(effectId);
+        if (entry != null) {
+            TrimFilter trim = entry.effect().getTrimFilter();
+            if (trim != null) trim.setParam(key, value);
+        }
+    }
+
+    @Override
+    public void setEffectTrimBypass(int effectId, boolean bypass) {
+        EffectChain.Entry entry = chain.getEntry(effectId);
+        if (entry != null) {
+            TrimFilter trim = entry.effect().getTrimFilter();
+            if (trim != null) trim.setBypass(bypass);
+        }
     }
 
     // ── Format negotiation ──────────────────────────────────────────
@@ -320,14 +285,12 @@ public class RealAudioPipeline implements AudioPipeline {
         boolean signed = fmt.getEncoding() == AudioFormat.Encoding.PCM_SIGNED;
         boolean bigEndian = fmt.isBigEndian();
         int bytesPerSample = bits / 8;
+        float sampleRate = fmt.getSampleRate();
 
         byte[] buffer = new byte[BUFFER_SIZE];
 
-        float inPeakAcc = 0;
-        double inSumSqAcc = 0;
-        float outPeakAcc = 0;
-        double outSumSqAcc = 0;
-        int meterCount = 0;
+        int meterSampleCount = 0;
+        int meterSnapshotEvery = (int) (sampleRate * 0.5); // ~500ms
 
         while (running.get()) {
             int bytesRead = micLine.read(buffer, 0, buffer.length);
@@ -345,22 +308,13 @@ public class RealAudioPipeline implements AudioPipeline {
                 samples[i] = sum / channels;
             }
 
-            // ── Input metering ──────────────────────────────────
-            for (int i = 0; i < frames; i++) {
-                float abs = Math.abs(samples[i]);
-                if (abs > inPeakAcc) inPeakAcc = abs;
-                inSumSqAcc += (double) samples[i] * samples[i];
-            }
+            // Input metering
+            inputMeter.feed(samples, frames);
 
-            // ── Effect chain ────────────────────────────────────
-            for (int id : chainOrder) {
-                AudioEffect fx = effects.get(id);
-                if (fx != null && !fx.isBypassed()) {
-                    fx.process(samples, frames);
-                }
-            }
+            // Effect chain
+            chain.process(samples, frames);
 
-            // ── Master volume + mute ────────────────────────────
+            // Master volume + mute
             float vol = muted.get() ? 0 : (float) volume;
             if (vol != 1f) {
                 for (int i = 0; i < frames; i++) {
@@ -368,20 +322,14 @@ public class RealAudioPipeline implements AudioPipeline {
                 }
             }
 
-            // ── Output metering ─────────────────────────────────
-            for (int i = 0; i < frames; i++) {
-                float abs = Math.abs(samples[i]);
-                if (abs > outPeakAcc) outPeakAcc = abs;
-                outSumSqAcc += (double) samples[i] * samples[i];
-            }
+            // Output metering
+            outputMeter.feed(samples, frames);
 
-            meterCount += frames;
-            if (meterCount >= METER_WINDOW_SAMPLES) {
-                inputPeakDb = inPeakAcc > 0 ? 20.0 * Math.log10(inPeakAcc) : Double.NEGATIVE_INFINITY;
-                inputRmsDb = inSumSqAcc > 0 ? 20.0 * Math.log10(Math.sqrt(inSumSqAcc / meterCount)) : Double.NEGATIVE_INFINITY;
-                outputPeakDb = outPeakAcc > 0 ? 20.0 * Math.log10(outPeakAcc) : Double.NEGATIVE_INFINITY;
-                outputRmsDb = outSumSqAcc > 0 ? 20.0 * Math.log10(Math.sqrt(outSumSqAcc / meterCount)) : Double.NEGATIVE_INFINITY;
-                inPeakAcc = 0; inSumSqAcc = 0; outPeakAcc = 0; outSumSqAcc = 0; meterCount = 0;
+            meterSampleCount += frames;
+            if (meterSampleCount >= meterSnapshotEvery) {
+                inputMeter.snapshot();
+                outputMeter.snapshot();
+                meterSampleCount = 0;
             }
 
             // Repack

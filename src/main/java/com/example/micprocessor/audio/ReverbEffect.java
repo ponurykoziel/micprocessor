@@ -27,6 +27,7 @@ public class ReverbEffect implements AudioEffect {
 
     private boolean bypass;
     private double mix = 30;
+    private final TrimFilter trim = new TrimFilter();
 
     // Base delay lengths in ms (prime-ish for diffusion)
     private static final double[] BASE_COMB_MS = {29.7, 37.1, 41.3, 43.7};
@@ -46,6 +47,9 @@ public class ReverbEffect implements AudioEffect {
     private double lpState;
 
     private double sampleRate = 44100;
+
+    @Override public TrimFilter getTrimFilter() { return trim; }
+    @Override public void setSampleRate(double sampleRate) { trim.setSampleRate(sampleRate); }
 
     public ReverbEffect() {
         // Allocate buffers at max size (1.5× nominal)
@@ -114,7 +118,7 @@ public class ReverbEffect implements AudioEffect {
             apBuf2[apPos2] = ap1Out - ap2Out * 0.7;
             apPos2 = (apPos2 + 1) % al2;
 
-            float wet = (float) ap2Out;
+            float wet = trim.processSample((float) ap2Out);
             samples[i] = dryF * dry + wetF * wet;
         }
     }

@@ -53,6 +53,17 @@ var effectSizes = {};  // effectId → {w, h} in grid units
 
 function esc(s) { return s ? s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : ''; }
 
+// ── Log-scale helpers for low-cut trim ──────────────────────
+// Maps 20–20000 Hz onto a 0–100 slider with logarithmic curve.
+function loToSlider(hz) {
+    // log(20)=~3.0, log(20000)=~9.9, range=~6.9
+    return Math.round((Math.log(hz) - Math.log(20)) / (Math.log(20000) - Math.log(20)) * 100);
+}
+function sliderToLo(val) {
+    var frac = val / 100;
+    return Math.round(Math.exp(Math.log(20) + frac * (Math.log(20000) - Math.log(20))));
+}
+
 function log(msg, color) {
     fetch('/api/log', {
         method: 'POST',
@@ -68,6 +79,16 @@ function post(path, data) {
     for (var k in data) { body.append(k, data[k]); }
     pendingPosts++;
     return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body })
+        .then(function(r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+        })
+        .finally(function() { pendingPosts--; });
+}
+
+function postJson(path, data) {
+    pendingPosts++;
+    return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
         .then(function(r) {
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.json();
@@ -95,14 +116,31 @@ function renderEffectGrid(chain) {
         html += '<button class="tile-size-btn' + (sz.w === 8 ? ' active' : '') + '" onclick="setEffectSize(' + e.id + ',8,' + sz.h + ')" title="Full">▬</button>';
         html += '<button class="btn-small btn-danger" onclick="removeEffect(' + e.id + ')" title="Remove">✕</button>';
         html += '</div>';
+        html += '<div class="tile-order">';
+        html += '<button class="tile-order-btn" onclick="moveEffect(' + e.id + ',-1)" title="Move left">◀</button>';
+        html += '<button class="tile-order-btn" onclick="moveEffect(' + e.id + ',1)" title="Move right">▶</button>';
+        html += '</div>';
         html += '</div>';
         html += '<div class="tile-body">';
         html += renderEffectControls(e);
         html += '</div>';
+        // ── Mix row ──
         html += '<div style="margin-top:4px;display:flex;align-items:center;gap:8px;">';
         html += '<button class="btn-small ' + (bypassed ? 'btn-good' : 'btn-warning') + ' effect-bypass" onclick="toggleBypass(' + e.id + ')">' + (bypassed ? '⚡ Bypassed' : '⚡ Bypass') + '</button>';
         html += '<span class="muted small" style="flex-shrink:0;">Mix <span id="mix-val-' + e.id + '">' + (e.mix != null ? e.mix : 100) + '%</span></span>';
         html += '<input type="range" min="0" max="100" value="' + (e.mix != null ? e.mix : 100) + '" data-key="mix" data-caption="mix-val-' + e.id + '" data-format="%" style="flex:1;" title="Wet/Dry Mix">';
+        html += '</div>';
+        // ── Trim row ──
+        var trimBypassed = e.trimBypassed !== false;
+        var loRaw = (e.trimParams && e.trimParams.lowCutFreq) || 20;
+        var loSlider = loToSlider(loRaw);
+        var hiRaw = (e.trimParams && e.trimParams.highCutFreq) || 20000;
+        html += '<div style="margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">';
+        html += '<button class="btn-small ' + (trimBypassed ? 'btn-warning' : 'btn-good') + ' trim-bypass" onclick="toggleTrim(' + e.id + ')" title="Trim">✂ ' + (trimBypassed ? 'Off' : 'On') + '</button>';
+        html += '<span class="muted small" style="flex-shrink:0;font-size:10px;">Lo <span id="trim-lo-val-' + e.id + '">' + loRaw + ' Hz</span></span>';
+        html += '<input type="range" min="0" max="100" value="' + loSlider + '" data-key="lowCutFreq" data-caption="trim-lo-val-' + e.id + '" data-format=" Hz" data-trim="true" data-log="true" style="flex:1;min-width:50px;" title="Low Cut">';
+        html += '<span class="muted small" style="flex-shrink:0;font-size:10px;">Hi <span id="trim-hi-val-' + e.id + '">' + hiRaw + ' Hz</span></span>';
+        html += '<input type="range" min="20" max="20000" value="' + hiRaw + '" data-key="highCutFreq" data-caption="trim-hi-val-' + e.id + '" data-format=" Hz" data-trim="true" style="flex:1;min-width:50px;" title="High Cut">';
         html += '</div>';
         html += '</div>';
     });
@@ -143,7 +181,7 @@ function renderEffectControls(e) {
             html += '<div class="form-group"><label>Level <span id="dist-level-val-' + e.id + '">' + (p.level || 80) + '%</span></label>';
             html += '<input type="range" min="0" max="100" value="' + (p.level || 80) + '" data-key="level" data-caption="dist-level-val-' + e.id + '" data-format="%" id="dist-level-' + e.id + '"></div>';
             html += '<div class="form-group"><label>Mode <span id="dist-mode-val-' + e.id + '">' + (['Soft','Hard','Fold','Tube','Fuzz'][p.mode || 1]) + '</span></label>';
-            html += '<select data-key="mode" id="dist-mode-' + e.id + '">';
+            html += '<select data-key="mode" data-caption="dist-mode-val-' + e.id + '" data-format="" id="dist-mode-' + e.id + '">';
             ['soft','hard','fold','tube','fuzz'].forEach(function(m, i) {
                 html += '<option value="' + m + '"' + ((p.mode || 1) === i ? ' selected' : '') + '>' + m.charAt(0).toUpperCase() + m.slice(1) + '</option>';
             });
@@ -193,7 +231,7 @@ function renderEffectControls(e) {
             html += '<div class="form-group"><label>Feedback <span id="ph-feedback-val-' + e.id + '">' + (p.feedback || 50) + '%</span></label>';
             html += '<input type="range" min="0" max="90" value="' + (p.feedback || 50) + '" data-key="feedback" data-caption="ph-feedback-val-' + e.id + '" data-format="%" id="ph-feedback-' + e.id + '"></div>';
             html += '<div class="form-group"><label>Stages <span id="ph-stages-val-' + e.id + '">' + (p.stages || 4) + '</span></label>';
-            html += '<select data-key="stages" id="ph-stages-' + e.id + '">';
+            html += '<select data-key="stages" data-caption="ph-stages-val-' + e.id + '" data-format="" id="ph-stages-' + e.id + '">';
             [2,4,6,8,10,12].forEach(function(s) {
                 html += '<option value="' + s + '"' + ((p.stages || 4) === s ? ' selected' : '') + '>' + s + '</option>';
             });
@@ -219,7 +257,7 @@ function renderEffectControls(e) {
             html += '<div class="form-group"><label>Feedback <span id="ch-feedback-val-' + e.id + '">' + (p.feedback || 20) + '%</span></label>';
             html += '<input type="range" min="0" max="50" value="' + (p.feedback || 20) + '" data-key="feedback" data-caption="ch-feedback-val-' + e.id + '" data-format="%" id="ch-feedback-' + e.id + '"></div>';
             html += '<div class="form-group"><label>Voices <span id="ch-voices-val-' + e.id + '">' + (p.voices || 2) + '</span></label>';
-            html += '<select data-key="voices" id="ch-voices-' + e.id + '">';
+            html += '<select data-key="voices" data-caption="ch-voices-val-' + e.id + '" data-format="" id="ch-voices-' + e.id + '">';
             [1,2,3,4].forEach(function(v) {
                 html += '<option value="' + v + '"' + ((p.voices || 2) === v ? ' selected' : '') + '>' + v + '</option>';
             });
@@ -268,14 +306,19 @@ function wireTileSliders(effectId) {
         slider.addEventListener('input', function() {
             var key = this.getAttribute('data-key');
             if (key) {
+                var rawVal = parseFloat(this.value);
+                var isLog = this.getAttribute('data-log') === 'true';
+                var actualVal = isLog ? sliderToLo(rawVal) : rawVal;
                 var obj = {};
-                obj[key] = parseFloat(this.value);
-                post('/api/audio/effects/' + effectId, obj).catch(function(){});
+                obj[key] = actualVal;
+                var isTrim = this.getAttribute('data-trim') === 'true';
+                var url = isTrim ? '/api/audio/effects/' + effectId + '/trim' : '/api/audio/effects/' + effectId;
+                post(url, obj).catch(function(){});
                 var captionId = this.getAttribute('data-caption');
                 var fmt = this.getAttribute('data-format') || '';
                 if (captionId) {
                     var el = document.getElementById(captionId);
-                    if (el) el.textContent = this.value + fmt;
+                    if (el) el.textContent = actualVal + fmt;
                 }
             }
         });
@@ -308,6 +351,24 @@ function addEffect(type) {
     });
 }
 
+function moveEffect(id, direction) {
+    var tiles = document.querySelectorAll('.effect-tile');
+    var ids = [];
+    tiles.forEach(function(t) { ids.push(parseInt(t.getAttribute('data-effect-id'))); });
+    var idx = ids.indexOf(id);
+    if (idx < 0) return;
+    var newIdx = idx + direction;
+    if (newIdx < 0 || newIdx >= ids.length) return;
+    var tmp = ids[idx];
+    ids[idx] = ids[newIdx];
+    ids[newIdx] = tmp;
+    postJson('/api/audio/chain/reorder', ids).then(function() {
+        refreshChain();
+    }).catch(function(err) {
+        log('Reorder failed: ' + err.message, '#f87171');
+    });
+}
+
 function removeEffect(id) {
     if (!confirm('Remove effect #' + id + '?')) return;
     post('/api/audio/chain/remove', { id: id }).then(function(d) {
@@ -325,7 +386,6 @@ function toggleBypass(id) {
     var currentlyBypassed = tile.classList.contains('bypassed');
     var newBypass = !currentlyBypassed;
     post('/api/audio/effects/' + id + '/bypass', { bypass: newBypass }).then(function() {
-        // Update locally — no full re-render
         if (newBypass) {
             tile.classList.add('bypassed');
         } else {
@@ -339,16 +399,24 @@ function toggleBypass(id) {
     }).catch(function(){});
 }
 
-function setEffectSize(id, w, h) {
-    effectSizes[id] = {w: w, h: h};
-    // Update locally — no full re-render
+function toggleTrim(id) {
     var tile = document.querySelector('.effect-tile[data-effect-id="' + id + '"]');
     if (!tile) return;
-    // Update size class
+    var btn = tile.querySelector('.trim-bypass');
+    var currentlyBypassed = btn.textContent.indexOf('Off') >= 0;
+    var newBypass = !currentlyBypassed;
+    post('/api/audio/effects/' + id + '/trim', { trimBypass: newBypass }).then(function() {
+        btn.textContent = '✂ ' + (newBypass ? 'Off' : 'On');
+        btn.className = 'btn-small ' + (newBypass ? 'btn-warning' : 'btn-good') + ' trim-bypass';
+    }).catch(function(){});
+}
+
+function setEffectSize(id, w, h) {
+    effectSizes[id] = {w: w, h: h};
+    var tile = document.querySelector('.effect-tile[data-effect-id="' + id + '"]');
+    if (!tile) return;
     tile.className = tile.className.replace(/size-\d+/g, 'size-' + w);
-    // Update grid-row style
     tile.style.gridRow = 'span ' + h;
-    // Update button active states
     tile.querySelectorAll('.tile-size-btn').forEach(function(btn) {
         btn.classList.remove('active');
     });

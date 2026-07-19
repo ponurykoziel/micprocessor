@@ -15,11 +15,12 @@ public class ChorusEffect implements AudioEffect {
     private double rate = 0.8;       // Hz
     private double depth = 60;       // 0–100%
     private double delayMs = 8;      // 1–20 ms
-    private double feedback = 20;    // 0–50%
+    private double feedback = 20;    // 0–90%
     private int voices = 2;          // 1–4
 
     private boolean bypass;
     private double mix = 50;
+    private final TrimFilter trim = new TrimFilter();
 
     private double[] buffer;
     private int bufferSize;
@@ -29,9 +30,11 @@ public class ChorusEffect implements AudioEffect {
 
     public ChorusEffect() { allocBuffer(); }
 
+    @Override public TrimFilter getTrimFilter() { return trim; }
     @Override
     public void setSampleRate(double sampleRate) {
         this.sampleRate = sampleRate;
+        trim.setSampleRate(sampleRate);
         allocBuffer();
     }
 
@@ -75,7 +78,7 @@ public class ChorusEffect implements AudioEffect {
             buffer[wp] = dry + fb * wet;
             wp = (wp + 1) % size;
 
-            samples[i] = dryF * dry + wetF * (float) wet;
+            samples[i] = dryF * dry + wetF * trim.processSample((float) wet);
         }
 
         writePos = wp;
@@ -87,7 +90,7 @@ public class ChorusEffect implements AudioEffect {
             case "rate" -> this.rate = Math.max(0.1, Math.min(5, value));
             case "depth" -> this.depth = Math.max(0, Math.min(100, value));
             case "delay" -> this.delayMs = Math.max(1, Math.min(20, value));
-            case "feedback" -> this.feedback = Math.max(0, Math.min(50, value));
+            case "feedback" -> this.feedback = Math.max(0, Math.min(90, value));
             case "voices" -> {
                 int v = (int) value;
                 if (v < 1) v = 1;

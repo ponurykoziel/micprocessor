@@ -3,7 +3,6 @@ package com.example.micprocessor.audio;
 import org.jboss.logging.Logger;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -19,8 +18,7 @@ public class MockAudioPipeline implements AudioPipeline {
     private volatile String currentInputName;
     private volatile String currentOutputName;
 
-    private final Map<Integer, AudioEffect> effects = new ConcurrentHashMap<>();
-    private final List<Integer> chainOrder = new ArrayList<>();
+    private final EffectChain chain = new EffectChain();
 
     @Override
     public List<Map<String, String>> listInputDevices() {
@@ -65,37 +63,16 @@ public class MockAudioPipeline implements AudioPipeline {
     }
 
     private void buildChain() {
-        effects.clear();
-        chainOrder.clear();
-        int[] ids = {1, 2, 3, 4, 8, 5, 6, 7};
-        for (int id : ids) {
-            AudioEffect fx = createEffect(id);
-            if (fx != null) {
-                effects.put(id, fx);
-                chainOrder.add(id);
-            }
-        }
-    }
-
-    private AudioEffect createEffect(int effectId) {
-        switch (effectId) {
-            case 1:  return new EqEffect();
-            case 2:  return new GainEffect();
-            case 3:  return new DistortionEffect();
-            case 4:  return new CompressorEffect();
-            case 8:  return new CompressorEffect();
-            case 5:  return new LimiterEffect();
-            case 6:  return new DelayEffect();
-            case 7:  return new GainEffect();
-            default: return null;
+        String[] types = {"eq", "gain", "distortion", "compressor", "compressor",
+                          "limiter", "delay", "gain"};
+        for (String type : types) {
+            chain.add(type, EffectChain.createEffect(type));
         }
     }
 
     @Override
     public void stop() {
         running.set(false);
-        effects.clear();
-        chainOrder.clear();
         LOG.info("Mock: pipeline stopped");
     }
 
@@ -112,31 +89,55 @@ public class MockAudioPipeline implements AudioPipeline {
     @Override public Double getInputRmsDb() { return running.get() ? -18.0 + (Math.random() - 0.5) * 4 : null; }
     @Override public Double getOutputPeakDb() { return running.get() ? -12.0 + (Math.random() - 0.5) * 6 : null; }
     @Override public Double getOutputRmsDb() { return running.get() ? -18.0 + (Math.random() - 0.5) * 4 : null; }
+    @Override public Double getInputLufs() { return running.get() ? -20.0 + (Math.random() - 0.5) * 4 : null; }
+    @Override public Double getOutputLufs() { return running.get() ? -20.0 + (Math.random() - 0.5) * 4 : null; }
+    @Override public boolean isInputClipping() { return false; }
+    @Override public boolean isOutputClipping() { return false; }
 
     @Override
     public void setEffectParam(int effectId, String key, double value) {
-        AudioEffect fx = effects.get(effectId);
-        if (fx != null) fx.setParam(key, value);
+        EffectChain.Entry entry = chain.getEntry(effectId);
+        if (entry != null) entry.effect().setParam(key, value);
     }
 
     @Override
     public void setEffectBypass(int effectId, boolean bypass) {
-        AudioEffect fx = effects.get(effectId);
-        if (fx != null) fx.setBypass(bypass);
+        EffectChain.Entry entry = chain.getEntry(effectId);
+        if (entry != null) entry.effect().setBypass(bypass);
     }
 
     @Override
     public Map<Integer, Map<String, Object>> getEffectStates() {
         Map<Integer, Map<String, Object>> result = new LinkedHashMap<>();
-        for (int id : chainOrder) {
-            AudioEffect fx = effects.get(id);
-            if (fx != null) {
-                Map<String, Object> state = new LinkedHashMap<>();
-                state.put("bypassed", fx.isBypassed());
-                state.put("params", fx.getParams());
-                result.put(id, state);
-            }
+        for (EffectChain.Entry e : chain.getEntries()) {
+            Map<String, Object> state = new LinkedHashMap<>();
+            state.put("type", e.type());
+            state.put("bypassed", e.effect().isBypassed());
+            state.put("mix", e.effect().getMix());
+            state.put("params", e.effect().getParams());
+            result.put(e.id(), state);
         }
         return result;
+    }
+
+    @Override
+    public EffectChain getChain() { return chain; }
+
+    @Override
+    public void setEffectTrimParam(int effectId, String key, double value) {
+        EffectChain.Entry entry = chain.getEntry(effectId);
+        if (entry != null) {
+            TrimFilter trim = entry.effect().getTrimFilter();
+            if (trim != null) trim.setParam(key, value);
+        }
+    }
+
+    @Override
+    public void setEffectTrimBypass(int effectId, boolean bypass) {
+        EffectChain.Entry entry = chain.getEntry(effectId);
+        if (entry != null) {
+            TrimFilter trim = entry.effect().getTrimFilter();
+            if (trim != null) trim.setBypass(bypass);
+        }
     }
 }

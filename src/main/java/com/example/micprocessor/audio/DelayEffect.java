@@ -14,6 +14,7 @@ public class DelayEffect implements AudioEffect {
     private double mix = 30;           // 0–100% wet (effect-level mix)
 
     private boolean bypass;
+    private final TrimFilter trim = new TrimFilter();
 
     private float[] buffer;
     private int bufferSize;
@@ -24,9 +25,11 @@ public class DelayEffect implements AudioEffect {
 
     public DelayEffect() { allocBuffer(); }
 
+    @Override public TrimFilter getTrimFilter() { return trim; }
     @Override
     public void setSampleRate(double sampleRate) {
         this.sampleRate = sampleRate;
+        trim.setSampleRate(sampleRate);
         recalcDelay();
     }
 
@@ -49,7 +52,7 @@ public class DelayEffect implements AudioEffect {
 
             buffer[wp] = dry + fb * delayed;
 
-            float wet = delayed;
+            float wet = trim.processSample(delayed);
             samples[i] = dryF * dry + wetF * wet;
 
             wp = (wp + 1) % size;

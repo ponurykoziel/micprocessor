@@ -14,6 +14,8 @@ public class DistortionEffect implements AudioEffect {
     private double level = 80;      // 0–100
     private int mode = 1;           // 0=soft, 1=hard, 2=fold, 3=tube, 4=fuzz
     private boolean bypass;
+    private double mix = 100;       // 0–100
+    private final TrimFilter trim = new TrimFilter();
 
     // Tone filter state (simple one-pole lowpass)
     private double toneLpState;
@@ -23,6 +25,9 @@ public class DistortionEffect implements AudioEffect {
         updateToneCoeff();
     }
 
+    @Override public TrimFilter getTrimFilter() { return trim; }
+    @Override public void setSampleRate(double sampleRate) { trim.setSampleRate(sampleRate); }
+
     @Override
     public void process(float[] samples, int count) {
         if (bypass) return;
@@ -30,9 +35,12 @@ public class DistortionEffect implements AudioEffect {
         double driveGain = 1.0 + (drive / 100.0) * 19.0; // 1x to 20x
         double outLevel = level / 100.0;
         double tc = toneCoeff;
+        float wetF = (float) (mix / 100.0);
+        float dryF = 1.0f - wetF;
 
         for (int i = 0; i < count; i++) {
-            double x = samples[i] * driveGain;
+            float dry = samples[i];
+            double x = dry * driveGain;
 
             // Distortion
             double y = switch (mode) {
@@ -48,20 +56,18 @@ public class DistortionEffect implements AudioEffect {
             toneLpState += tc * (y - toneLpState);
             y = toneLpState;
 
-            samples[i] = (float) (y * outLevel);
+            float wet = trim.processSample((float) (y * outLevel));
+            samples[i] = dryF * dry + wetF * wet;
         }
     }
 
-    private static double softClip(double x) {
-        return Math.tanh(x);
-    }
+    private static double softClip(double x) { return Math.tanh(x); }
 
     private static double hardClip(double x) {
         return Math.max(-1.0, Math.min(1.0, x));
     }
 
     private static double waveFold(double x) {
-        // Fold back at ±1 boundaries
         double ax = Math.abs(x);
         if (ax <= 1.0) return x;
         double rem = ax % 2.0;
@@ -70,38 +76,25 @@ public class DistortionEffect implements AudioEffect {
     }
 
     private static double tubeClip(double x) {
-        // Asymmetric soft clip — simulates triode
-        if (x >= 0) {
-            return Math.tanh(x * 0.8) * 1.2;
-        } else {
-            return Math.tanh(x * 1.2) * 0.8;
-        }
+        if (x >= 0) return Math.tanh(x * 0.8) * 1.2;
+        else return Math.tanh(x * 1.2) * 0.8;
     }
 
     private static double fuzzClip(double x) {
-        // Hard square-wave fuzz with slight rounding
         double threshold = 0.15;
         if (x > threshold) return 1.0;
         if (x < -threshold) return -1.0;
-        return x / threshold; // linear transition zone
+        return x / threshold;
     }
 
     @Override
     public void setParam(String key, double value) {
         switch (key) {
-            case "drive" -> {
-                this.drive = Math.max(0, Math.min(100, value));
-            }
-            case "tone" -> {
-                this.tone = Math.max(0, Math.min(100, value));
-                updateToneCoeff();
-            }
-            case "level" -> {
-                this.level = Math.max(0, Math.min(100, value));
-            }
-            case "mode" -> {
-                this.mode = (int) Math.max(0, Math.min(4, value));
-            }
+            case "drive" -> { this.drive = Math.max(0, Math.min(100, value)); }
+            case "tone" -> { this.tone = Math.max(0, Math.min(100, value)); updateToneCoeff(); }
+            case "level" -> { this.level = Math.max(0, Math.min(100, value)); }
+            case "mode" -> { this.mode = (int) Math.max(0, Math.min(4, value)); }
+            case "mix" -> setMix(value);
         }
     }
 
@@ -112,19 +105,15 @@ public class DistortionEffect implements AudioEffect {
             case "tone" -> tone;
             case "level" -> level;
             case "mode" -> mode;
+            case "mix" -> mix;
             default -> 0;
         };
     }
 
-    @Override
-    public void setBypass(boolean bypass) {
-        this.bypass = bypass;
-    }
-
-    @Override
-    public boolean isBypassed() {
-        return bypass;
-    }
+    @Override public void setBypass(boolean bypass) { this.bypass = bypass; }
+    @Override public boolean isBypassed() { return bypass; }
+    @Override public void setMix(double mix) { this.mix = Math.max(0, Math.min(100, mix)); }
+    @Override public double getMix() { return mix; }
 
     @Override
     public Map<String, Double> getParams() {
@@ -133,12 +122,12 @@ public class DistortionEffect implements AudioEffect {
         m.put("tone", tone);
         m.put("level", level);
         m.put("mode", (double) mode);
+        m.put("mix", mix);
         return m;
     }
 
     private void updateToneCoeff() {
-        // Map tone 0–100 to cutoff ~200Hz–12kHz at 44100
-        double fc = 200.0 * Math.pow(60.0, tone / 100.0); // 200 to 12000
+        double fc = 200.0 * Math.pow(60.0, tone / 100.0);
         double rc = 1.0 / (2.0 * Math.PI * fc);
         double dt = 1.0 / 44100.0;
         this.toneCoeff = dt / (rc + dt);

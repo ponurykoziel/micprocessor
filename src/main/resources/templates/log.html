@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(title='Log', activePath='/ui/log', content=~{::#page-content})}">
+<body>
+<div id="page-content">
+    <div class="actions" style="margin-bottom: 16px;">
+        <button id="btn-clear" class="btn btn-danger">Clear Log</button>
+        <button id="btn-pause" class="btn">⏸ Pause</button>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <div id="log" style="background:#0c1016; border-radius:8px; padding:10px 14px; max-height:70vh; overflow-y:auto; font-family:monospace; font-size:12px; line-height:1.6; color:#8899aa;"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+var paused = false;
+var lastIndex = 0;
+
+function esc(s) { return s ? s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : ''; }
+
+function fetchLog() {
+    if (paused) return;
+    fetch('/api/log?since=' + lastIndex)
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            var el = document.getElementById('log');
+            if (!el) return;
+            (d.entries || []).forEach(function(e) {
+                var line = document.createElement('div');
+                var t = e.time ? e.time.substring(11, 19) : '--:--:--';
+                line.innerHTML = '<span style="color:#556677;">' + t + '</span>  <span style="color:' + (e.color || '#8899aa') + ';">' + esc(e.message) + '</span>';
+                el.appendChild(line);
+            });
+            lastIndex = d.total || lastIndex;
+            el.scrollTop = el.scrollHeight;
+        }).catch(function() {});
+}
+
+document.getElementById('btn-clear').addEventListener('click', function() {
+    fetch('/api/log/clear', { method: 'POST' }).then(function() {
+        document.getElementById('log').innerHTML = '';
+        lastIndex = 0;
+    });
+});
+
+document.getElementById('btn-pause').addEventListener('click', function() {
+    paused = !paused;
+    this.textContent = paused ? '▶ Resume' : '⏸ Pause';
+    if (!paused) fetchLog();
+});
+
+// Initial load
+fetch('/api/log?since=0')
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+        var el = document.getElementById('log');
+        if (!el) return;
+        (d.entries || []).forEach(function(e) {
+            var line = document.createElement('div');
+            var t = e.time ? e.time.substring(11, 19) : '--:--:--';
+            line.innerHTML = '<span style="color:#556677;">' + t + '</span>  <span style="color:' + (e.color || '#8899aa') + ';">' + esc(e.message) + '</span>';
+            el.appendChild(line);
+        });
+        lastIndex = d.total || 0;
+        el.scrollTop = el.scrollHeight;
+    });
+
+setInterval(fetchLog, 1000);
+</script>
+
+</div>
+</body>
+</html>

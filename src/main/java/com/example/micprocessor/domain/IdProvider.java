@@ -57,7 +57,7 @@ public class IdProvider {
         LOG.info("Initializing IdProvider – scanning existing IDs…");
         counter.set(0);
 
-        String[] tables = {"sound_clip", "preset"};
+        String[] tables = {"preset"};
         long maxFound = 0;
 
         for (String table : tables) {
