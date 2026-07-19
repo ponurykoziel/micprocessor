@@ -224,6 +224,10 @@ public class PluggableAudioPipeline implements AudioPipeline {
                     trim.setParam(param.getKey(), param.getValue());
                 }
             }
+            if (effect instanceof ChainEffect ce && s.chainPresetId() != null) {
+                ce.setPresetId(s.chainPresetId());
+                ce.rebuildFrom(s.innerChain());
+            }
             chain.add(s.type(), effect);
         }
     }

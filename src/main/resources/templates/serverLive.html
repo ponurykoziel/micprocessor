@@ -26,6 +26,7 @@
                         <option value="phaseinvert">Phase Inverter</option>
                         <option value="twincomp">Twin Compressor</option>
                         <option value="pitchshift">Pitch Shifter</option>
+                        <option value="chain">Chain</option>
                     </select>
                     <button id="btn-add-effect" class="btn btn-primary">+ Add</button>
                 </div>
@@ -487,6 +488,7 @@ function refreshChain() {
     }
     fetch('/api/audio/chain').then(function(r) { return r.json(); }).then(function(chain) {
         renderEffectGrid(chain);
+        setTimeout(function() { wireChainPresetSelects(); }, 100);
     }).catch(function(){});
 }
 
@@ -541,10 +543,57 @@ document.getElementById('btn-load-preset').addEventListener('click', function() 
     if (id) applyPreset(id);
 });
 
+// ── Chain effect preset wiring ──────────────────────────────
+
+function wireChainPresetSelects() {
+    fetch('/api/presets').then(function(r) { return r.json(); }).then(function(presets) {
+        document.querySelectorAll('.chain-preset-select').forEach(function(sel) {
+            var effectId = parseInt(sel.getAttribute('data-effect-id'));
+            var currentVal = sel.value;
+            sel.innerHTML = '<option value="">— None —</option>';
+            (presets || []).forEach(function(p) {
+                var opt = document.createElement('option');
+                opt.value = p.id;
+                opt.textContent = p.name;
+                if (p.id === currentVal) opt.selected = true;
+                sel.appendChild(opt);
+            });
+            // Wire change event (only once)
+            if (!sel._wired) {
+                sel._wired = true;
+                sel.addEventListener('change', function() {
+                    var pid = this.value;
+                    var nameEl = document.getElementById('chain-preset-name-' + effectId);
+                    if (!pid) {
+                        // Clear
+                        post('/api/audio/effects/' + effectId + '/chain-preset', { presetId: '' }).then(function() {
+                            if (nameEl) nameEl.textContent = 'No preset loaded';
+                            log('Chain cleared', '#fbbf24');
+                        }).catch(function(err) {
+                            log('Failed to clear chain: ' + err.message, '#f87171');
+                        });
+                        return;
+                    }
+                    post('/api/audio/effects/' + effectId + '/chain-preset', { presetId: pid }).then(function(d) {
+                        if (nameEl) nameEl.textContent = d.presetName;
+                        log('Chain preset loaded: ' + d.presetName, '#4ade80');
+                    }).catch(function(err) {
+                        log('Failed to load chain preset: ' + err.message, '#f87171');
+                        // Reset select on error
+                        this.value = '';
+                        if (nameEl) nameEl.textContent = 'No preset loaded';
+                    });
+                });
+            }
+        });
+    }).catch(function() {});
+}
+
 // ── Init ────────────────────────────────────────────────────
 
 refreshPresets();
 refreshChain();
+setTimeout(function() { wireChainPresetSelects(); }, 200);
 log('Page ready.', '#fbbf24');
 </script>
 

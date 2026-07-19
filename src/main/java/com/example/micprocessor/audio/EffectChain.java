@@ -62,6 +62,7 @@ public class EffectChain implements AudioEffect {
             case "phaseinvert" -> new PhaseInverterEffect();
             case "twincomp"   -> new TwinCompressorEffect();
             case "pitchshift" -> new PitchShifterEffect();
+            case "chain"     -> new ChainEffect();
             default -> throw new IllegalArgumentException("Unknown effect type: " + type);
         };
     }

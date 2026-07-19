@@ -1,11 +1,13 @@
 package com.example.micprocessor.resource;
 
-import com.example.micprocessor.audio.AudioPipeline;
-import com.example.micprocessor.audio.EffectChain;
-import com.example.micprocessor.audio.TrimFilter;
+import com.example.micprocessor.audio.*;
+import com.example.micprocessor.domain.Preset;
 import com.example.micprocessor.service.LogService;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
+import jakarta.transaction.Transactional;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -22,6 +24,9 @@ public class AudioPipelineResource {
 
     @Inject
     LogService logService;
+
+    @Inject
+    ObjectMapper objectMapper;
 
     @GET
     @Path("/devices")
@@ -122,6 +127,9 @@ public class AudioPipelineResource {
             m.put("bypassed", e.effect().isBypassed());
             m.put("mix", e.effect().getMix());
             m.put("params", e.effect().getParams());
+            if (e.effect() instanceof ChainEffect ce) {
+                m.put("chainPresetId", ce.getPresetId() != null ? ce.getPresetId() : "");
+            }
             TrimFilter trim = e.effect().getTrimFilter();
             if (trim != null) {
                 m.put("trimBypassed", trim.isBypassed());
@@ -301,6 +309,92 @@ public class AudioPipelineResource {
             case "fuzz" -> 4;
             default -> 1;
         };
+    }
+
+    // ── Chain effect (preset embedding) ─────────────────────────────
+
+    @POST
+    @Path("/effects/{id}/chain-preset")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Transactional
+    public Response setChainPreset(@PathParam("id") int effectId,
+                                   @FormParam("presetId") String presetId) {
+        EffectChain chain = pipeline.getChain();
+        if (chain == null) {
+            return Response.status(400).entity(Map.of("error", "No chain available")).build();
+        }
+        EffectChain.Entry entry = chain.getEntry(effectId);
+        if (entry == null) {
+            return Response.status(404).entity(Map.of("error", "Effect not found: " + effectId)).build();
+        }
+        if (!(entry.effect() instanceof ChainEffect ce)) {
+            return Response.status(400).entity(Map.of("error", "Effect is not a chain effect")).build();
+        }
+
+        // Empty presetId = clear the chain
+        if (presetId == null || presetId.isBlank()) {
+            ce.setPresetId(null);
+            ce.rebuildFrom(List.of());
+            return Response.ok(Map.of("status", "cleared")).build();
+        }
+
+        Preset preset = Preset.findById(presetId);
+        if (preset == null) {
+            return Response.status(404).entity(Map.of("error", "Preset not found: " + presetId)).build();
+        }
+        if (preset.chainJson == null || preset.chainJson.isBlank()) {
+            return Response.status(400).entity(Map.of("error", "Preset has no chain data")).build();
+        }
+
+        try {
+            List<EffectSnapshot> snapshots = objectMapper.readValue(
+                preset.chainJson, new TypeReference<List<EffectSnapshot>>() {});
+
+            // Loop detection: check if the target preset (or any chain it includes)
+            // references back to the host chain or any ancestor chain.
+            Set<String> forbiddenIds = collectChainPresetIds(chain);
+            forbiddenIds.add(presetId); // the preset itself is being loaded, so it's in the chain
+            if (containsAnyChainPreset(snapshots, forbiddenIds)) {
+                return Response.status(409).entity(Map.of(
+                    "error", "Loop detected: the selected preset would create a circular chain reference"
+                )).build();
+            }
+
+            ce.setPresetId(presetId);
+            ce.rebuildFrom(snapshots);
+            return Response.ok(Map.of("status", "ok", "presetId", presetId, "presetName", preset.name)).build();
+        } catch (Exception e) {
+            return Response.status(500).entity(Map.of("error", "Failed to load preset chain: " + e.getMessage())).build();
+        }
+    }
+
+    // ── Loop detection helpers ──────────────────────────────────────
+
+    /** Collect all preset IDs referenced by chain effects in the given chain. */
+    private static Set<String> collectChainPresetIds(EffectChain chain) {
+        Set<String> ids = new HashSet<>();
+        for (EffectChain.Entry e : chain.getEntries()) {
+            if (e.effect() instanceof ChainEffect ce && ce.getPresetId() != null) {
+                ids.add(ce.getPresetId());
+            }
+        }
+        return ids;
+    }
+
+    /** Recursively check if any chain effect in the snapshots references a forbidden preset ID. */
+    private static boolean containsAnyChainPreset(List<EffectSnapshot> snapshots, Set<String> forbiddenIds) {
+        for (EffectSnapshot s : snapshots) {
+            if ("chain".equals(s.type()) && s.chainPresetId() != null) {
+                if (forbiddenIds.contains(s.chainPresetId())) {
+                    return true;
+                }
+                // Recurse into the inner chain
+                if (containsAnyChainPreset(s.innerChain(), forbiddenIds)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     @GET
