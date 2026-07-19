@@ -10,16 +10,16 @@ import java.util.Map;
  */
 public class CompressorEffect implements AudioEffect {
 
-    private double thresholdDb = -20;   // dB
-    private double ratio = 4;           // :1
-    private double attackMs = 5;        // ms
-    private double releaseMs = 100;     // ms
-    private double makeupDb = 6;        // dB
+    private double thresholdDb = -20;
+    private double ratio = 4;
+    private double attackMs = 5;
+    private double releaseMs = 100;
+    private double makeupDb = 6;
 
     private boolean bypass;
+    private double mix = 100;
 
-    // Envelope state
-    private double env = 0;
+    private double env;
     private double attackCoeff;
     private double releaseCoeff;
     private double makeupLinear;
@@ -27,7 +27,11 @@ public class CompressorEffect implements AudioEffect {
 
     private double sampleRate = 44100;
 
-    public CompressorEffect() {
+    public CompressorEffect() { recalc(); }
+
+    @Override
+    public void setSampleRate(double sampleRate) {
+        this.sampleRate = sampleRate;
         recalc();
     }
 
@@ -41,19 +45,17 @@ public class CompressorEffect implements AudioEffect {
         double slope = 1.0 - (1.0 / ratio);
         double mkup = makeupLinear;
         double e = env;
+        float wetF = (float) (mix / 100.0);
+        float dryF = 1.0f - wetF;
 
         for (int i = 0; i < count; i++) {
-            double abs = Math.abs(samples[i]);
+            float dry = samples[i];
+            double abs = Math.abs(dry);
 
-            // Envelope follower
             double target = abs > 1e-10 ? abs : 0;
-            if (target > e) {
-                e += atk * (target - e);
-            } else {
-                e += rel * (target - e);
-            }
+            if (target > e) e += atk * (target - e);
+            else e += rel * (target - e);
 
-            // Gain reduction
             double gain = 1.0;
             if (e > thresh) {
                 double dbAbove = 20.0 * Math.log10(e / thresh);
@@ -61,7 +63,8 @@ public class CompressorEffect implements AudioEffect {
                 gain = Math.pow(10.0, -grDb / 20.0);
             }
 
-            samples[i] = (float) (samples[i] * gain * mkup);
+            float wet = (float) (dry * gain * mkup);
+            samples[i] = dryF * dry + wetF * wet;
         }
 
         env = e;
@@ -70,26 +73,12 @@ public class CompressorEffect implements AudioEffect {
     @Override
     public void setParam(String key, double value) {
         switch (key) {
-            case "threshold" -> {
-                this.thresholdDb = Math.max(-50, Math.min(0, value));
-                recalc();
-            }
-            case "ratio" -> {
-                this.ratio = Math.max(1, Math.min(20, value));
-                recalc();
-            }
-            case "attack" -> {
-                this.attackMs = Math.max(0.1, Math.min(50, value));
-                recalc();
-            }
-            case "release" -> {
-                this.releaseMs = Math.max(10, Math.min(1000, value));
-                recalc();
-            }
-            case "makeup" -> {
-                this.makeupDb = Math.max(0, Math.min(24, value));
-                recalc();
-            }
+            case "threshold" -> { this.thresholdDb = Math.max(-50, Math.min(0, value)); recalc(); }
+            case "ratio" -> { this.ratio = Math.max(1, Math.min(20, value)); recalc(); }
+            case "attack" -> { this.attackMs = Math.max(0.1, Math.min(50, value)); recalc(); }
+            case "release" -> { this.releaseMs = Math.max(10, Math.min(1000, value)); recalc(); }
+            case "makeup" -> { this.makeupDb = Math.max(0, Math.min(24, value)); recalc(); }
+            case "mix" -> setMix(value);
         }
     }
 
@@ -101,19 +90,15 @@ public class CompressorEffect implements AudioEffect {
             case "attack" -> attackMs;
             case "release" -> releaseMs;
             case "makeup" -> makeupDb;
+            case "mix" -> mix;
             default -> 0;
         };
     }
 
-    @Override
-    public void setBypass(boolean bypass) {
-        this.bypass = bypass;
-    }
-
-    @Override
-    public boolean isBypassed() {
-        return bypass;
-    }
+    @Override public void setBypass(boolean bypass) { this.bypass = bypass; }
+    @Override public boolean isBypassed() { return bypass; }
+    @Override public void setMix(double mix) { this.mix = Math.max(0, Math.min(100, mix)); }
+    @Override public double getMix() { return mix; }
 
     @Override
     public Map<String, Double> getParams() {
@@ -123,6 +108,7 @@ public class CompressorEffect implements AudioEffect {
         m.put("attack", attackMs);
         m.put("release", releaseMs);
         m.put("makeup", makeupDb);
+        m.put("mix", mix);
         return m;
     }
 

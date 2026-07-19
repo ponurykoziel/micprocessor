@@ -9,9 +9,9 @@ import java.util.Map;
  */
 public class DelayEffect implements AudioEffect {
 
-    private double timeMs = 300;       // ms
-    private double feedback = 40;      // 0–90%
-    private double mix = 30;           // 0–100% wet
+    private double timeMs = 300;
+    private double feedback = 40;
+    private double mix = 30;           // 0–100% wet (effect-level mix)
 
     private boolean bypass;
 
@@ -22,8 +22,12 @@ public class DelayEffect implements AudioEffect {
 
     private double sampleRate = 44100;
 
-    public DelayEffect() {
-        allocBuffer();
+    public DelayEffect() { allocBuffer(); }
+
+    @Override
+    public void setSampleRate(double sampleRate) {
+        this.sampleRate = sampleRate;
+        recalcDelay();
     }
 
     @Override
@@ -31,23 +35,22 @@ public class DelayEffect implements AudioEffect {
         if (bypass) return;
 
         float fb = (float) (feedback / 100.0);
-        float wet = (float) (mix / 100.0);
-        float dry = 1.0f - wet;
+        float wetF = (float) (mix / 100.0);
+        float dryF = 1.0f - wetF;
         int ds = delaySamples;
         int size = bufferSize;
         int wp = writePos;
 
         for (int i = 0; i < count; i++) {
-            float input = samples[i];
+            float dry = samples[i];
 
             int rp = (wp - ds + size) % size;
             float delayed = buffer[rp];
 
-            // Write: input + feedback * delayed
-            buffer[wp] = input + fb * delayed;
+            buffer[wp] = dry + fb * delayed;
 
-            // Output: dry * input + wet * delayed
-            samples[i] = dry * input + wet * delayed;
+            float wet = delayed;
+            samples[i] = dryF * dry + wetF * wet;
 
             wp = (wp + 1) % size;
         }
@@ -58,16 +61,9 @@ public class DelayEffect implements AudioEffect {
     @Override
     public void setParam(String key, double value) {
         switch (key) {
-            case "time" -> {
-                this.timeMs = Math.max(50, Math.min(1000, value));
-                recalcDelay();
-            }
-            case "feedback" -> {
-                this.feedback = Math.max(0, Math.min(90, value));
-            }
-            case "mix" -> {
-                this.mix = Math.max(0, Math.min(100, value));
-            }
+            case "time" -> { this.timeMs = Math.max(50, Math.min(1000, value)); recalcDelay(); }
+            case "feedback" -> { this.feedback = Math.max(0, Math.min(90, value)); }
+            case "mix" -> { this.mix = Math.max(0, Math.min(100, value)); }
         }
     }
 
@@ -81,15 +77,10 @@ public class DelayEffect implements AudioEffect {
         };
     }
 
-    @Override
-    public void setBypass(boolean bypass) {
-        this.bypass = bypass;
-    }
-
-    @Override
-    public boolean isBypassed() {
-        return bypass;
-    }
+    @Override public void setBypass(boolean bypass) { this.bypass = bypass; }
+    @Override public boolean isBypassed() { return bypass; }
+    @Override public void setMix(double mix) { this.mix = Math.max(0, Math.min(100, mix)); }
+    @Override public double getMix() { return mix; }
 
     @Override
     public Map<String, Double> getParams() {
@@ -101,7 +92,6 @@ public class DelayEffect implements AudioEffect {
     }
 
     private void allocBuffer() {
-        // Max 1 second at 44100 Hz
         this.bufferSize = 44100;
         this.buffer = new float[bufferSize];
         this.writePos = 0;

@@ -9,10 +9,11 @@ import java.util.Map;
  */
 public class LimiterEffect implements AudioEffect {
 
-    private double thresholdDb = -3;   // dB
-    private double releaseMs = 50;     // ms
+    private double thresholdDb = -3;
+    private double releaseMs = 50;
 
     private boolean bypass;
+    private double mix = 100;
 
     private double thresholdLinear;
     private double releaseCoeff;
@@ -20,7 +21,11 @@ public class LimiterEffect implements AudioEffect {
 
     private double sampleRate = 44100;
 
-    public LimiterEffect() {
+    public LimiterEffect() { recalc(); }
+
+    @Override
+    public void setSampleRate(double sampleRate) {
+        this.sampleRate = sampleRate;
         recalc();
     }
 
@@ -31,22 +36,19 @@ public class LimiterEffect implements AudioEffect {
         double thresh = thresholdLinear;
         double rel = releaseCoeff;
         double gs = gainSmooth;
+        float wetF = (float) (mix / 100.0);
+        float dryF = 1.0f - wetF;
 
         for (int i = 0; i < count; i++) {
-            double abs = Math.abs(samples[i]);
+            float dry = samples[i];
+            double abs = Math.abs(dry);
 
-            // Instant attack: if sample exceeds threshold, reduce gain immediately
             double targetGain = abs > thresh ? thresh / abs : 1.0;
+            if (targetGain < gs) gs = targetGain;
+            else gs += rel * (targetGain - gs);
 
-            if (targetGain < gs) {
-                // Attack: instant
-                gs = targetGain;
-            } else {
-                // Release: smooth
-                gs += rel * (targetGain - gs);
-            }
-
-            samples[i] = (float) (samples[i] * gs);
+            float wet = (float) (dry * gs);
+            samples[i] = dryF * dry + wetF * wet;
         }
 
         gainSmooth = gs;
@@ -55,14 +57,9 @@ public class LimiterEffect implements AudioEffect {
     @Override
     public void setParam(String key, double value) {
         switch (key) {
-            case "threshold" -> {
-                this.thresholdDb = Math.max(-30, Math.min(0, value));
-                recalc();
-            }
-            case "release" -> {
-                this.releaseMs = Math.max(5, Math.min(500, value));
-                recalc();
-            }
+            case "threshold" -> { this.thresholdDb = Math.max(-30, Math.min(0, value)); recalc(); }
+            case "release" -> { this.releaseMs = Math.max(5, Math.min(500, value)); recalc(); }
+            case "mix" -> setMix(value);
         }
     }
 
@@ -71,25 +68,22 @@ public class LimiterEffect implements AudioEffect {
         return switch (key) {
             case "threshold" -> thresholdDb;
             case "release" -> releaseMs;
+            case "mix" -> mix;
             default -> 0;
         };
     }
 
-    @Override
-    public void setBypass(boolean bypass) {
-        this.bypass = bypass;
-    }
-
-    @Override
-    public boolean isBypassed() {
-        return bypass;
-    }
+    @Override public void setBypass(boolean bypass) { this.bypass = bypass; }
+    @Override public boolean isBypassed() { return bypass; }
+    @Override public void setMix(double mix) { this.mix = Math.max(0, Math.min(100, mix)); }
+    @Override public double getMix() { return mix; }
 
     @Override
     public Map<String, Double> getParams() {
         Map<String, Double> m = new LinkedHashMap<>();
         m.put("threshold", thresholdDb);
         m.put("release", releaseMs);
+        m.put("mix", mix);
         return m;
     }
 

@@ -1,151 +1,64 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout :: layout(title='JVM Mode', activePath='/ui/server-live', content=~{::#page-content})}">
+      th:replace="~{layout :: layout(title='Pipeline', activePath='/ui/pipeline', content=~{::#page-content})}">
 <body>
 <div id="page-content">
-    <h1 class="page-title">JVM Mode</h1>
-    <p class="page-subtitle">Mic → Server Java → Speakers. Processing on the JVM, controlled from the browser.</p>
-
-    <!-- ── Top bar: devices, pipeline, volume, mute ─────────────── -->
-    <div class="grid grid-2" style="margin-bottom: 20px;">
-        <div class="card">
-            <div class="card-body">
-                <h3>Pipeline</h3>
-                <div class="stack" style="gap: 12px;">
-                    <div class="form-group">
-                        <label for="input-device">Input Device</label>
-                        <select id="input-device">
-                            <option value="">Click Scan Devices</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="output-device">Output Device</label>
-                        <select id="output-device">
-                            <option value="">Click Scan Devices</option>
-                        </select>
-                    </div>
-                    <div class="actions">
-                        <button id="btn-scan" class="btn">🔍 Scan Devices</button>
-                    </div>
-                    <div class="actions">
-                        <button id="btn-start" class="btn btn-primary">▶ Start Pipeline</button>
-                        <button id="btn-stop" class="btn btn-danger" disabled>⏹ Stop</button>
-                    </div>
-                    <div class="form-group">
-                        <label for="volume">Master Volume</label>
-                        <input type="range" id="volume" min="0" max="200" value="100">
-                    </div>
-                    <div style="display:flex;justify-content:space-between;">
-                        <span class="muted small">0%</span>
-                        <span class="muted small" id="volume-val">100%</span>
-                        <span class="muted small">200%</span>
-                    </div>
-                    <div class="actions">
-                        <button id="btn-mute" class="btn btn-warning">🔇 Mute</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="card">
-            <div class="card-body">
-                <h3>Status</h3>
-                <div id="status-box" class="stack" style="gap:8px;">
-                    <div><span class="detail-label">Pipeline</span> <span id="pipeline-status" class="detail-value">Off</span></div>
-                    <div><span class="detail-label">Format</span> <span id="status-format" class="detail-value">—</span></div>
-                    <div><span class="detail-label">Input</span> <span id="status-input" class="detail-value">—</span></div>
-                    <div><span class="detail-label">Output</span> <span id="status-output" class="detail-value">—</span></div>
-                    <div><span class="detail-label">Volume</span> <span id="status-volume" class="detail-value">1.00</span></div>
-                    <div><span class="detail-label">Muted</span> <span id="status-muted" class="detail-value">No</span></div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ── Level meters ─────────────────────────────────────────── -->
-    <div class="card" style="margin-bottom: 20px;">
-        <div class="card-body">
-            <h3>Levels</h3>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
-                <div>
-                    <div class="detail-label">Input Peak</div>
-                    <div style="display:flex;align-items:center;gap:8px;">
-                        <div style="flex:1;height:12px;background:var(--panel-2);border-radius:6px;overflow:hidden;">
-                            <div id="meter-in-peak" style="height:100%;width:0%;background:var(--accent);border-radius:6px;transition:width 0.3s;"></div>
-                        </div>
-                        <span id="meter-in-peak-val" class="muted small" style="width:48px;text-align:right;">—</span>
-                    </div>
-                    <div class="detail-label" style="margin-top:6px;">Input RMS</div>
-                    <div style="display:flex;align-items:center;gap:8px;">
-                        <div style="flex:1;height:12px;background:var(--panel-2);border-radius:6px;overflow:hidden;">
-                            <div id="meter-in-rms" style="height:100%;width:0%;background:#5eead4;border-radius:6px;transition:width 0.3s;"></div>
-                        </div>
-                        <span id="meter-in-rms-val" class="muted small" style="width:48px;text-align:right;">—</span>
-                    </div>
-                </div>
-                <div>
-                    <div class="detail-label">Output Peak</div>
-                    <div style="display:flex;align-items:center;gap:8px;">
-                        <div style="flex:1;height:12px;background:var(--panel-2);border-radius:6px;overflow:hidden;">
-                            <div id="meter-out-peak" style="height:100%;width:0%;background:var(--warning);border-radius:6px;transition:width 0.3s;"></div>
-                        </div>
-                        <span id="meter-out-peak-val" class="muted small" style="width:48px;text-align:right;">—</span>
-                    </div>
-                    <div class="detail-label" style="margin-top:6px;">Output RMS</div>
-                    <div style="display:flex;align-items:center;gap:8px;">
-                        <div style="flex:1;height:12px;background:var(--panel-2);border-radius:6px;overflow:hidden;">
-                            <div id="meter-out-rms" style="height:100%;width:0%;background:var(--success);border-radius:6px;transition:width 0.3s;"></div>
-                        </div>
-                        <span id="meter-out-rms-val" class="muted small" style="width:48px;text-align:right;">—</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ── Effect chain ─────────────────────────────────────────── -->
+    <!-- ── Effect chain toolbar ────────────────────────────────── -->
     <h2 class="section-title">Effect Chain</h2>
-
-    <th:block th:replace="~{effects/eq :: eq(effectId=1, title='Parametric EQ')}" />
-    <th:block th:replace="~{effects/gain :: gain(effectId=2, title='Gain')}" />
-    <th:block th:replace="~{effects/distortion :: distortion(effectId=3, title='Distortion')}" />
-    <th:block th:replace="~{effects/compressor :: compressor(effectId=4, title='Compressor 1')}" />
-    <th:block th:replace="~{effects/compressor :: compressor(effectId=8, title='Compressor 2')}" />
-    <th:block th:replace="~{effects/limiter :: limiter(effectId=5, title='Limiter')}" />
-    <th:block th:replace="~{effects/delay :: delay(effectId=6, title='Delay')}" />
-    <th:block th:replace="~{effects/gain :: gain(effectId=7, title='Output Gain')}" />
-
-    <!-- ── Presets ──────────────────────────────────────────────── -->
-    <div class="card" style="margin-top: 16px; margin-bottom: 16px;">
+    <div class="card" style="margin-bottom: 16px;">
         <div class="card-body">
-            <h3>Presets</h3>
-            <div class="actions" style="margin-bottom: 12px;">
-                <input type="text" id="preset-name" placeholder="Preset name" style="width:180px;">
-                <button id="btn-save-preset" class="btn btn-primary">💾 Save Current</button>
+            <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;">
+                <!-- Add effect -->
+                <div style="display:flex;gap:6px;align-items:center;">
+                    <select id="effect-type" style="width:140px;">
+                        <option value="gain">Gain</option>
+                        <option value="eq">EQ</option>
+                        <option value="distortion">Distortion</option>
+                        <option value="compressor">Compressor</option>
+                        <option value="limiter">Limiter</option>
+                        <option value="delay">Delay</option>
+                        <option value="noisegate">Noise Gate</option>
+                        <option value="phaser">Phaser</option>
+                        <option value="reverb">Reverb</option>
+                        <option value="chorus">Chorus</option>
+                        <option value="bitcrusher">Bitcrusher</option>
+                        <option value="ringmod">Ring Mod</option>
+                        <option value="octaver">Octaver</option>
+                        <option value="pitchshift">Pitch Shifter</option>
+                    </select>
+                    <button id="btn-add-effect" class="btn btn-primary">+ Add</button>
+                </div>
+                <!-- Presets -->
+                <div style="display:flex;gap:6px;align-items:center;">
+                    <input type="text" id="preset-name" placeholder="Preset name" style="width:140px;">
+                    <button id="btn-save-preset" class="btn btn-primary">💾 Save</button>
+                </div>
+                <div style="display:flex;gap:6px;align-items:center;">
+                    <select id="preset-select" style="width:160px;">
+                        <option value="">— Load preset —</option>
+                    </select>
+                    <button id="btn-load-preset" class="btn btn-primary">Load</button>
+                </div>
             </div>
-            <div id="presets-list" class="status-box">Loading…</div>
         </div>
     </div>
 
-    <div class="card" style="margin-top: 16px;">
-        <div class="card-body">
-            <h3>Log</h3>
-            <div id="log" style="background:#0c1016; border-radius:8px; padding:10px 14px; max-height:300px; overflow-y:auto; font-family:monospace; font-size:12px; line-height:1.6; color:#8899aa;"></div>
-        </div>
+    <!-- ── Effect grid ─────────────────────────────────────────── -->
+    <div id="effect-grid" class="effect-grid">
+        <!-- Populated by JS from /api/audio/chain -->
     </div>
 
 <script>
-var muted = false;
+var effectSizes = {};  // effectId → {w, h} in grid units
 
 function esc(s) { return s ? s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : ''; }
 
 function log(msg, color) {
-    var el = document.getElementById('log');
-    if (!el) return;
-    var line = document.createElement('div');
-    line.textContent = new Date().toLocaleTimeString() + '  ' + msg;
-    if (color) line.style.color = color;
-    el.appendChild(line);
-    el.scrollTop = el.scrollHeight;
+    fetch('/api/log', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'message=' + encodeURIComponent(msg) + (color ? '&color=' + encodeURIComponent(color) : '')
+    }).catch(function() {});
 }
 
 function post(path, data) {
@@ -153,69 +66,275 @@ function post(path, data) {
     for (var k in data) { body.append(k, data[k]); }
     return fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body })
         .then(function(r) {
-            log('  POST ' + path + ' → HTTP ' + r.status, r.ok ? '#4ade80' : '#f87171');
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.json();
         });
 }
 
-// ── Effect bypass tracking ───────────────────────────────────
+// ── Effect grid rendering ────────────────────────────────────
 
-var effectBypass = {};  // effectId → boolean
+function renderEffectGrid(chain) {
+    var grid = document.getElementById('effect-grid');
+    if (!grid) return;
 
-function initEffectBypass(effectId) {
-    effectBypass[effectId] = false;
+    var html = '';
+    chain.forEach(function(e) {
+        var sz = effectSizes[e.id] || {w: 4, h: 2};
+        var bypassed = e.bypassed;
+        html += '<div class="effect-tile size-' + sz.w + (bypassed ? ' bypassed' : '') + '" data-effect-id="' + e.id + '" style="grid-row:span ' + sz.h + ';">';
+        html += '<div class="tile-header">';
+        html += '<h4>' + esc(e.type.charAt(0).toUpperCase() + e.type.slice(1)) + '</h4>';
+        html += '<div class="tile-actions">';
+        html += '<button class="tile-size-btn' + (sz.w === 2 ? ' active' : '') + '" onclick="setEffectSize(' + e.id + ',2,' + sz.h + ')" title="Narrow">◫</button>';
+        html += '<button class="tile-size-btn' + (sz.w === 4 ? ' active' : '') + '" onclick="setEffectSize(' + e.id + ',4,' + sz.h + ')" title="Default">▣</button>';
+        html += '<button class="tile-size-btn' + (sz.w === 6 ? ' active' : '') + '" onclick="setEffectSize(' + e.id + ',6,' + sz.h + ')" title="Wide">▰</button>';
+        html += '<button class="tile-size-btn' + (sz.w === 8 ? ' active' : '') + '" onclick="setEffectSize(' + e.id + ',8,' + sz.h + ')" title="Full">▬</button>';
+        html += '<button class="btn-small btn-danger" onclick="removeEffect(' + e.id + ')" title="Remove">✕</button>';
+        html += '</div>';
+        html += '</div>';
+        html += '<div class="tile-body">';
+        html += renderEffectControls(e);
+        html += '</div>';
+        html += '<div style="margin-top:4px;display:flex;align-items:center;gap:8px;">';
+        html += '<button class="btn-small ' + (bypassed ? 'btn-good' : 'btn-warning') + ' effect-bypass" onclick="toggleBypass(' + e.id + ')">' + (bypassed ? '⚡ Bypassed' : '⚡ Bypass') + '</button>';
+        html += '<span class="muted small" style="flex-shrink:0;">Mix</span>';
+        html += '<input type="range" min="0" max="100" value="' + (e.mix != null ? e.mix : 100) + '" data-key="mix" style="flex:1;" title="Wet/Dry Mix">';
+        html += '</div>';
+        html += '</div>';
+    });
+    grid.innerHTML = html;
+
+    chain.forEach(function(e) {
+        wireTileSliders(e.id);
+    });
 }
 
-function toggleEffectBypass(effectId) {
-    effectBypass[effectId] = !effectBypass[effectId];
-    var card = document.querySelector('.effect-card[data-effect-id="' + effectId + '"]');
-    var btn = card.querySelector('.effect-bypass');
-    var bypassed = effectBypass[effectId];
-    btn.textContent = bypassed ? '⚡ Bypassed' : '⚡ Bypass';
-    btn.className = bypassed ? 'btn-small btn-good effect-bypass' : 'btn-small btn-warning effect-bypass';
-    card.style.opacity = bypassed ? '0.5' : '1';
-    post('/api/audio/effects/' + effectId + '/bypass', { bypass: bypassed }).then(function() {
-        log('Effect ' + effectId + (bypassed ? ' bypassed' : ' active'), bypassed ? '#fbbf24' : '#4ade80');
-    }).catch(function() {});
+function renderEffectControls(e) {
+    var p = e.params || {};
+    var html = '';
+    switch (e.type) {
+        case 'gain':
+            html += '<div class="form-group"><label>Gain <span id="gain-val-' + e.id + '">' + (p.gainDb || 0) + ' dB</span></label>';
+            html += '<input type="range" min="-24" max="24" value="' + (p.gainDb || 0) + '" data-key="gainDb" data-caption="gain-val-' + e.id + '" data-format=" dB" id="gain-db-' + e.id + '"></div>';
+            break;
+        case 'eq':
+            var freqs = [60, 200, 500, 1000, 2000, 4000, 8000, 12000];
+            html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;">';
+            freqs.forEach(function(f) {
+                var g = p['gain-' + f] || 0;
+                var q = p['q-' + f] || 1.0;
+                html += '<div style="display:flex;gap:4px;align-items:center;">';
+                html += '<span class="muted small" style="width:28px;text-align:right;font-size:10px;">' + (f >= 1000 ? (f/1000)+'k' : f) + '</span>';
+                html += '<input type="range" min="-18" max="18" value="' + g + '" data-key="gain-' + f + '" style="flex:1;" title="Gain">';
+                html += '<input type="range" min="0.1" max="10" value="' + q + '" step="0.1" data-key="q-' + f + '" style="flex:1;" title="Q">';
+                html += '</div>';
+            });
+            html += '</div>';
+            break;
+        case 'distortion':
+            html += '<div class="form-group"><label>Drive <span id="dist-drive-val-' + e.id + '">' + (p.drive || 30) + '%</span></label>';
+            html += '<input type="range" min="0" max="100" value="' + (p.drive || 30) + '" data-key="drive" data-caption="dist-drive-val-' + e.id + '" data-format="%" id="dist-drive-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Tone <span id="dist-tone-val-' + e.id + '">' + (p.tone || 50) + '%</span></label>';
+            html += '<input type="range" min="0" max="100" value="' + (p.tone || 50) + '" data-key="tone" data-caption="dist-tone-val-' + e.id + '" data-format="%" id="dist-tone-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Level <span id="dist-level-val-' + e.id + '">' + (p.level || 80) + '%</span></label>';
+            html += '<input type="range" min="0" max="100" value="' + (p.level || 80) + '" data-key="level" data-caption="dist-level-val-' + e.id + '" data-format="%" id="dist-level-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Mode <span id="dist-mode-val-' + e.id + '">' + (['Soft','Hard','Fold','Tube','Fuzz'][p.mode || 1]) + '</span></label>';
+            html += '<select data-key="mode" id="dist-mode-' + e.id + '">';
+            ['soft','hard','fold','tube','fuzz'].forEach(function(m, i) {
+                html += '<option value="' + m + '"' + ((p.mode || 1) === i ? ' selected' : '') + '>' + m.charAt(0).toUpperCase() + m.slice(1) + '</option>';
+            });
+            html += '</select></div>';
+            break;
+        case 'compressor':
+            html += '<div class="form-group"><label>Threshold <span id="comp-thresh-val-' + e.id + '">' + (p.threshold || -20) + ' dB</span></label>';
+            html += '<input type="range" min="-50" max="0" value="' + (p.threshold || -20) + '" data-key="threshold" data-caption="comp-thresh-val-' + e.id + '" data-format=" dB" id="comp-thresh-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Ratio <span id="comp-ratio-val-' + e.id + '">' + (p.ratio || 4) + ':1</span></label>';
+            html += '<input type="range" min="1" max="20" value="' + (p.ratio || 4) + '" data-key="ratio" data-caption="comp-ratio-val-' + e.id + '" data-format=":1" id="comp-ratio-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Attack <span id="comp-attack-val-' + e.id + '">' + (p.attack || 5) + ' ms</span></label>';
+            html += '<input type="range" min="0.1" max="50" value="' + (p.attack || 5) + '" step="0.1" data-key="attack" data-caption="comp-attack-val-' + e.id + '" data-format=" ms" id="comp-attack-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Release <span id="comp-release-val-' + e.id + '">' + (p.release || 100) + ' ms</span></label>';
+            html += '<input type="range" min="10" max="1000" value="' + (p.release || 100) + '" data-key="release" data-caption="comp-release-val-' + e.id + '" data-format=" ms" id="comp-release-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Makeup <span id="comp-makeup-val-' + e.id + '">' + (p.makeup || 6) + ' dB</span></label>';
+            html += '<input type="range" min="0" max="24" value="' + (p.makeup || 6) + '" data-key="makeup" data-caption="comp-makeup-val-' + e.id + '" data-format=" dB" id="comp-makeup-' + e.id + '"></div>';
+            break;
+        case 'limiter':
+            html += '<div class="form-group"><label>Threshold <span id="lim-thresh-val-' + e.id + '">' + (p.threshold || -3) + ' dB</span></label>';
+            html += '<input type="range" min="-30" max="0" value="' + (p.threshold || -3) + '" data-key="threshold" data-caption="lim-thresh-val-' + e.id + '" data-format=" dB" id="lim-thresh-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Release <span id="lim-release-val-' + e.id + '">' + (p.release || 50) + ' ms</span></label>';
+            html += '<input type="range" min="5" max="500" value="' + (p.release || 50) + '" data-key="release" data-caption="lim-release-val-' + e.id + '" data-format=" ms" id="lim-release-' + e.id + '"></div>';
+            break;
+        case 'delay':
+            html += '<div class="form-group"><label>Time <span id="dly-time-val-' + e.id + '">' + (p.time || 300) + ' ms</span></label>';
+            html += '<input type="range" min="50" max="1000" value="' + (p.time || 300) + '" data-key="time" data-caption="dly-time-val-' + e.id + '" data-format=" ms" id="dly-time-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Feedback <span id="dly-feedback-val-' + e.id + '">' + (p.feedback || 40) + '%</span></label>';
+            html += '<input type="range" min="0" max="90" value="' + (p.feedback || 40) + '" data-key="feedback" data-caption="dly-feedback-val-' + e.id + '" data-format="%" id="dly-feedback-' + e.id + '"></div>';
+            break;
+        case 'noisegate':
+            html += '<div class="form-group"><label>Threshold <span id="ng-thresh-val-' + e.id + '">' + (p.threshold || -40) + ' dB</span></label>';
+            html += '<input type="range" min="-80" max="0" value="' + (p.threshold || -40) + '" data-key="threshold" data-caption="ng-thresh-val-' + e.id + '" data-format=" dB" id="ng-thresh-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Reduction <span id="ng-reduction-val-' + e.id + '">' + (p.reduction || 30) + ' dB</span></label>';
+            html += '<input type="range" min="0" max="60" value="' + (p.reduction || 30) + '" data-key="reduction" data-caption="ng-reduction-val-' + e.id + '" data-format=" dB" id="ng-reduction-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Attack <span id="ng-attack-val-' + e.id + '">' + (p.attack || 1) + ' ms</span></label>';
+            html += '<input type="range" min="0.1" max="50" value="' + (p.attack || 1) + '" step="0.1" data-key="attack" data-caption="ng-attack-val-' + e.id + '" data-format=" ms" id="ng-attack-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Release <span id="ng-release-val-' + e.id + '">' + (p.release || 100) + ' ms</span></label>';
+            html += '<input type="range" min="10" max="1000" value="' + (p.release || 100) + '" data-key="release" data-caption="ng-release-val-' + e.id + '" data-format=" ms" id="ng-release-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Hold <span id="ng-hold-val-' + e.id + '">' + (p.hold || 10) + ' ms</span></label>';
+            html += '<input type="range" min="0" max="500" value="' + (p.hold || 10) + '" data-key="hold" data-caption="ng-hold-val-' + e.id + '" data-format=" ms" id="ng-hold-' + e.id + '"></div>';
+            break;
+        case 'phaser':
+            html += '<div class="form-group"><label>Rate <span id="ph-rate-val-' + e.id + '">' + (p.rate || 0.5) + ' Hz</span></label>';
+            html += '<input type="range" min="0.1" max="10" value="' + (p.rate || 0.5) + '" step="0.1" data-key="rate" data-caption="ph-rate-val-' + e.id + '" data-format=" Hz" id="ph-rate-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Depth <span id="ph-depth-val-' + e.id + '">' + (p.depth || 70) + '%</span></label>';
+            html += '<input type="range" min="0" max="100" value="' + (p.depth || 70) + '" data-key="depth" data-caption="ph-depth-val-' + e.id + '" data-format="%" id="ph-depth-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Feedback <span id="ph-feedback-val-' + e.id + '">' + (p.feedback || 50) + '%</span></label>';
+            html += '<input type="range" min="0" max="90" value="' + (p.feedback || 50) + '" data-key="feedback" data-caption="ph-feedback-val-' + e.id + '" data-format="%" id="ph-feedback-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Stages <span id="ph-stages-val-' + e.id + '">' + (p.stages || 4) + '</span></label>';
+            html += '<select data-key="stages" id="ph-stages-' + e.id + '">';
+            [2,4,6,8,10,12].forEach(function(s) {
+                html += '<option value="' + s + '"' + ((p.stages || 4) === s ? ' selected' : '') + '>' + s + '</option>';
+            });
+            html += '</select></div>';
+            break;
+        case 'reverb':
+            html += '<div class="form-group"><label>Size <span id="rv-size-val-' + e.id + '">' + (p.size || 50) + '%</span></label>';
+            html += '<input type="range" min="0" max="100" value="' + (p.size || 50) + '" data-key="size" data-caption="rv-size-val-' + e.id + '" data-format="%" id="rv-size-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Decay <span id="rv-decay-val-' + e.id + '">' + (p.decay || 40) + '%</span></label>';
+            html += '<input type="range" min="0" max="100" value="' + (p.decay || 40) + '" data-key="decay" data-caption="rv-decay-val-' + e.id + '" data-format="%" id="rv-decay-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Damping <span id="rv-damping-val-' + e.id + '">' + (p.damping || 50) + '%</span></label>';
+            html += '<input type="range" min="0" max="100" value="' + (p.damping || 50) + '" data-key="damping" data-caption="rv-damping-val-' + e.id + '" data-format="%" id="rv-damping-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Width <span id="rv-width-val-' + e.id + '">' + (p.width || 100) + '%</span></label>';
+            html += '<input type="range" min="0" max="100" value="' + (p.width || 100) + '" data-key="width" data-caption="rv-width-val-' + e.id + '" data-format="%" id="rv-width-' + e.id + '"></div>';
+            break;
+        case 'chorus':
+            html += '<div class="form-group"><label>Rate <span id="ch-rate-val-' + e.id + '">' + (p.rate || 0.8) + ' Hz</span></label>';
+            html += '<input type="range" min="0.1" max="5" value="' + (p.rate || 0.8) + '" step="0.1" data-key="rate" data-caption="ch-rate-val-' + e.id + '" data-format=" Hz" id="ch-rate-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Depth <span id="ch-depth-val-' + e.id + '">' + (p.depth || 60) + '%</span></label>';
+            html += '<input type="range" min="0" max="100" value="' + (p.depth || 60) + '" data-key="depth" data-caption="ch-depth-val-' + e.id + '" data-format="%" id="ch-depth-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Delay <span id="ch-delay-val-' + e.id + '">' + (p.delay || 8) + ' ms</span></label>';
+            html += '<input type="range" min="1" max="20" value="' + (p.delay || 8) + '" data-key="delay" data-caption="ch-delay-val-' + e.id + '" data-format=" ms" id="ch-delay-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Feedback <span id="ch-feedback-val-' + e.id + '">' + (p.feedback || 20) + '%</span></label>';
+            html += '<input type="range" min="0" max="50" value="' + (p.feedback || 20) + '" data-key="feedback" data-caption="ch-feedback-val-' + e.id + '" data-format="%" id="ch-feedback-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Voices <span id="ch-voices-val-' + e.id + '">' + (p.voices || 2) + '</span></label>';
+            html += '<select data-key="voices" id="ch-voices-' + e.id + '">';
+            [1,2,3,4].forEach(function(v) {
+                html += '<option value="' + v + '"' + ((p.voices || 2) === v ? ' selected' : '') + '>' + v + '</option>';
+            });
+            html += '</select></div>';
+            break;
+        case 'bitcrusher':
+            html += '<div class="form-group"><label>Bits <span id="bc-bits-val-' + e.id + '">' + (p.bits || 8) + '</span></label>';
+            html += '<input type="range" min="2" max="16" value="' + (p.bits || 8) + '" data-key="bits" data-caption="bc-bits-val-' + e.id + '" data-format="" id="bc-bits-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Sample Rate <span id="bc-rate-val-' + e.id + '">' + (p.rate || 8000) + ' Hz</span></label>';
+            html += '<input type="range" min="200" max="44100" value="' + (p.rate || 8000) + '" data-key="rate" data-caption="bc-rate-val-' + e.id + '" data-format=" Hz" id="bc-rate-' + e.id + '"></div>';
+            break;
+        case 'ringmod':
+            html += '<div class="form-group"><label>Frequency <span id="rm-freq-val-' + e.id + '">' + (p.frequency || 200) + ' Hz</span></label>';
+            html += '<input type="range" min="20" max="4000" value="' + (p.frequency || 200) + '" data-key="frequency" data-caption="rm-freq-val-' + e.id + '" data-format=" Hz" id="rm-freq-' + e.id + '"></div>';
+            break;
+        case 'octaver':
+            html += '<div class="form-group"><label>Octave Down 2 <span id="oct-od2-val-' + e.id + '">' + (p.octaveDown2 || 0) + '%</span></label>';
+            html += '<input type="range" min="0" max="100" value="' + (p.octaveDown2 || 0) + '" data-key="octaveDown2" data-caption="oct-od2-val-' + e.id + '" data-format="%" id="oct-od2-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Octave Down 1 <span id="oct-od1-val-' + e.id + '">' + (p.octaveDown1 || 0) + '%</span></label>';
+            html += '<input type="range" min="0" max="100" value="' + (p.octaveDown1 || 0) + '" data-key="octaveDown1" data-caption="oct-od1-val-' + e.id + '" data-format="%" id="oct-od1-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Octave Up 1 <span id="oct-ou1-val-' + e.id + '">' + (p.octaveUp1 || 0) + '%</span></label>';
+            html += '<input type="range" min="0" max="100" value="' + (p.octaveUp1 || 0) + '" data-key="octaveUp1" data-caption="oct-ou1-val-' + e.id + '" data-format="%" id="oct-ou1-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Octave Up 2 <span id="oct-ou2-val-' + e.id + '">' + (p.octaveUp2 || 0) + '%</span></label>';
+            html += '<input type="range" min="0" max="100" value="' + (p.octaveUp2 || 0) + '" data-key="octaveUp2" data-caption="oct-ou2-val-' + e.id + '" data-format="%" id="oct-ou2-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Dry <span id="oct-dry-val-' + e.id + '">' + (p.dry || 100) + '%</span></label>';
+            html += '<input type="range" min="0" max="100" value="' + (p.dry || 100) + '" data-key="dry" data-caption="oct-dry-val-' + e.id + '" data-format="%" id="oct-dry-' + e.id + '"></div>';
+            break;
+        case 'pitchshift':
+            html += '<div class="form-group"><label>Semitones <span id="ps-semi-val-' + e.id + '">' + (p.semitones || 0) + '</span></label>';
+            html += '<input type="range" min="-12" max="12" value="' + (p.semitones || 0) + '" data-key="semitones" data-caption="ps-semi-val-' + e.id + '" data-format="" id="ps-semi-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Cents <span id="ps-cents-val-' + e.id + '">' + (p.cents || 0) + '</span></label>';
+            html += '<input type="range" min="-100" max="100" value="' + (p.cents || 0) + '" data-key="cents" data-caption="ps-cents-val-' + e.id + '" data-format="" id="ps-cents-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Window <span id="ps-win-val-' + e.id + '">' + (p.windowMs || 30) + ' ms</span></label>';
+            html += '<input type="range" min="10" max="80" value="' + (p.windowMs || 30) + '" data-key="windowMs" data-caption="ps-win-val-' + e.id + '" data-format=" ms" id="ps-win-' + e.id + '"></div>';
+            html += '<div class="form-group"><label>Overlap <span id="ps-overlap-val-' + e.id + '">' + (p.overlap || 50) + '%</span></label>';
+            html += '<input type="range" min="10" max="90" value="' + (p.overlap || 50) + '" data-key="overlap" data-caption="ps-overlap-val-' + e.id + '" data-format="%" id="ps-overlap-' + e.id + '"></div>';
+            break;
+    }
+    return html;
 }
 
-// ── Effect param posting ─────────────────────────────────────
-
-function postEffectParam(effectId, key, value) {
-    var data = {};
-    data[key] = value;
-    post('/api/audio/effects/' + effectId, data).catch(function() {});
-}
-
-function wireEffectSliders(effectId) {
-    var card = document.querySelector('.effect-card[data-effect-id="' + effectId + '"]');
-    if (!card) return;
-    card.querySelectorAll('input[type=range]').forEach(function(slider) {
+function wireTileSliders(effectId) {
+    var tile = document.querySelector('.effect-tile[data-effect-id="' + effectId + '"]');
+    if (!tile) return;
+    tile.querySelectorAll('input[type=range]').forEach(function(slider) {
         slider.addEventListener('input', function() {
             var key = this.getAttribute('data-key');
             if (key) {
-                postEffectParam(effectId, key, parseFloat(this.value));
+                var obj = {};
+                obj[key] = parseFloat(this.value);
+                post('/api/audio/effects/' + effectId, obj).catch(function(){});
+                var captionId = this.getAttribute('data-caption');
+                var fmt = this.getAttribute('data-format') || '';
+                if (captionId) {
+                    var el = document.getElementById(captionId);
+                    if (el) el.textContent = this.value + fmt;
+                }
             }
         });
     });
-    var modeSelect = card.querySelector('select[data-key]');
-    if (modeSelect) {
-        modeSelect.addEventListener('change', function() {
-            postEffectParam(effectId, this.getAttribute('data-key'), this.value);
+    var sel = tile.querySelector('select[data-key]');
+    if (sel) {
+        sel.addEventListener('change', function() {
+            var obj = {};
+            obj[this.getAttribute('data-key')] = this.value;
+            post('/api/audio/effects/' + effectId, obj).catch(function(){});
+            var captionId = this.getAttribute('data-caption');
+            var fmt = this.getAttribute('data-format') || '';
+            if (captionId) {
+                var el = document.getElementById(captionId);
+                if (el) el.textContent = this.options[this.selectedIndex].text + fmt;
+            }
         });
     }
 }
 
-// ── Slider value display helpers ─────────────────────────────
+// ── Effect actions ────────────────────────────────────────────
 
-function bindSlider(sliderId, displayId, format) {
-    var slider = document.getElementById(sliderId);
-    var display = document.getElementById(displayId);
-    if (!slider || !display) return;
-    slider.addEventListener('input', function() {
-        display.textContent = format(this.value);
+function addEffect(type) {
+    post('/api/audio/chain/add', { type: type }).then(function(d) {
+        log('Added ' + type + ' (id=' + d.id + ')', '#4ade80');
+        effectSizes[d.id] = {w: 4, h: 2};
+        refreshChain();
+    }).catch(function(err) {
+        log('Failed to add effect: ' + err.message, '#f87171');
     });
+}
+
+function removeEffect(id) {
+    if (!confirm('Remove effect #' + id + '?')) return;
+    post('/api/audio/chain/remove', { id: id }).then(function(d) {
+        log('Removed effect #' + id, '#fbbf24');
+        delete effectSizes[id];
+        refreshChain();
+    }).catch(function(err) {
+        log('Failed to remove: ' + err.message, '#f87171');
+    });
+}
+
+function toggleBypass(id) {
+    var tile = document.querySelector('.effect-tile[data-effect-id="' + id + '"]');
+    var currentlyBypassed = tile.classList.contains('bypassed');
+    var newBypass = !currentlyBypassed;
+    post('/api/audio/effects/' + id + '/bypass', { bypass: newBypass }).then(function() {
+        refreshChain();
+    }).catch(function(){});
+}
+
+function setEffectSize(id, w, h) {
+    effectSizes[id] = {w: w, h: h};
+    refreshChain();
+}
+
+// ── Chain refresh ─────────────────────────────────────────────
+
+function refreshChain() {
+    fetch('/api/audio/chain').then(function(r) { return r.json(); }).then(function(chain) {
+        renderEffectGrid(chain);
+    }).catch(function(){});
 }
 
 // ── Presets ─────────────────────────────────────────────────
@@ -224,47 +343,16 @@ function refreshPresets() {
     fetch('/api/presets')
         .then(function(r) { return r.json(); })
         .then(function(presets) {
-            var el = document.getElementById('presets-list');
-            if (!presets || presets.length === 0) {
-                el.innerHTML = '<div class="muted small">No presets saved yet.</div>';
-                return;
-            }
-            var html = '<div class="stack" style="gap:6px;">';
-            presets.forEach(function(p) {
-                html += '<div style="display:flex;justify-content:space-between;align-items:center;background:var(--panel-2);border-radius:8px;padding:8px 12px;">'
-                    + '<div>'
-                    + '<strong>' + esc(p.name) + '</strong>'
-                    + '<span class="muted small" style="margin-left:10px;">'
-                    + 'Vol:' + p.volume.toFixed(2) + ' '
-                    + 'Mix:' + p.effectMix.toFixed(2) + ' '
-                    + 'Dly:' + p.delayTimeMs.toFixed(0) + 'ms '
-                    + 'Fbk:' + p.feedback.toFixed(2)
-                    + (p.muted ? ' 🔇' : '')
-                    + '</span>'
-                    + '</div>'
-                    + '<div class="actions">'
-                    + '<button class="btn-small btn-primary preset-load" data-preset-id="' + esc(p.id) + '">Load</button>'
-                    + '<button class="btn-small btn-danger preset-delete" data-preset-id="' + esc(p.id) + '">✕</button>'
-                    + '</div>'
-                    + '</div>';
+            var sel = document.getElementById('preset-select');
+            if (!sel) return;
+            sel.innerHTML = '<option value="">— Load preset —</option>';
+            (presets || []).forEach(function(p) {
+                var opt = document.createElement('option');
+                opt.value = p.id;
+                opt.textContent = p.name;
+                sel.appendChild(opt);
             });
-            html += '</div>';
-            el.innerHTML = html;
-
-            el.querySelectorAll('.preset-load').forEach(function(btn) {
-                btn.addEventListener('click', function() {
-                    applyPreset(this.getAttribute('data-preset-id'));
-                });
-            });
-            el.querySelectorAll('.preset-delete').forEach(function(btn) {
-                btn.addEventListener('click', function() {
-                    deletePreset(this.getAttribute('data-preset-id'));
-                });
-            });
-        })
-        .catch(function(err) {
-            log('Failed to load presets: ' + err.message, '#f87171');
-        });
+        }).catch(function() {});
 }
 
 function savePreset() {
@@ -281,234 +369,29 @@ function applyPreset(id) {
     post('/api/presets/' + id + '/apply', {}).then(function(d) {
         document.getElementById('volume').value = Math.round(d.volume * 100);
         document.getElementById('volume-val').textContent = Math.round(d.volume * 100) + '%';
-
-        muted = d.muted;
-        document.getElementById('btn-mute').textContent = muted ? '🔊 Unmute' : '🔇 Mute';
-        document.getElementById('status-volume').textContent = d.volume.toFixed(2);
-        document.getElementById('status-muted').textContent = d.muted ? 'Yes' : 'No';
-
         log('Preset loaded: ' + d.name, '#4ade80');
-    }).catch(function() {});
-}
-
-function deletePreset(id) {
-    if (!confirm('Delete this preset?')) return;
-    post('/api/presets/' + id + '/delete', {}).then(function() {
-        log('Preset deleted', '#fbbf24');
-        refreshPresets();
-    }).catch(function() {});
-}
-
-// ── Devices ─────────────────────────────────────────────────
-
-function populateDevices() {
-    log('Scanning devices…', '#fbbf24');
-    document.getElementById('input-device').innerHTML = '<option value="">Scanning…</option>';
-    document.getElementById('output-device').innerHTML = '<option value="">Scanning…</option>';
-
-    fetch('/api/audio/devices')
-        .then(function(r) {
-            log('  GET /api/audio/devices → HTTP ' + r.status, r.ok ? '#4ade80' : '#f87171');
-            if (!r.ok) throw new Error('HTTP ' + r.status);
-            return r.json();
-        })
-        .then(function(data) {
-            var inputSelect = document.getElementById('input-device');
-            var outputSelect = document.getElementById('output-device');
-            if (!inputSelect || !outputSelect) return;
-
-            var prevInput = inputSelect.value;
-            var prevOutput = outputSelect.value;
-
-            inputSelect.innerHTML = '<option value="">Default</option>';
-            outputSelect.innerHTML = '<option value="">Default</option>';
-
-            (data.inputs || []).forEach(function(d) {
-                var opt = document.createElement('option');
-                opt.value = d.name;
-                opt.textContent = d.description || d.name;
-                if (d.name === prevInput) opt.selected = true;
-                inputSelect.appendChild(opt);
-            });
-
-            (data.outputs || []).forEach(function(d) {
-                var opt = document.createElement('option');
-                opt.value = d.name;
-                opt.textContent = d.description || d.name;
-                if (d.name === prevOutput) opt.selected = true;
-                outputSelect.appendChild(opt);
-            });
-
-            log('  Inputs: ' + (data.inputs || []).length + ', Outputs: ' + (data.outputs || []).length, '#4ade80');
-
-            if ((data.inputs || []).length === 0) {
-                inputSelect.innerHTML = '<option value="">No input devices found</option>';
-            }
-            if ((data.outputs || []).length === 0) {
-                outputSelect.innerHTML = '<option value="">No output devices found</option>';
-            }
-        })
-        .catch(function(err) {
-            log('Device scan failed: ' + err.message, '#f87171');
-            var inputSelect = document.getElementById('input-device');
-            var outputSelect = document.getElementById('output-device');
-            if (inputSelect) inputSelect.innerHTML = '<option value="">Error loading devices</option>';
-            if (outputSelect) outputSelect.innerHTML = '<option value="">Error loading devices</option>';
-        });
-}
-
-// ── Pipeline ────────────────────────────────────────────────
-
-function startPipeline() {
-    var inputName = (document.getElementById('input-device') || {}).value || null;
-    var outputName = (document.getElementById('output-device') || {}).value || null;
-    post('/api/audio/start', { inputName: inputName || '', outputName: outputName || '' }).then(function(data) {
-        if (data.status === 'started' || data.status === 'already-running') {
-            document.getElementById('btn-start').disabled = true;
-            document.getElementById('btn-stop').disabled = false;
-            document.getElementById('pipeline-status').textContent = 'Running';
-            refreshStatus();
-        }
-    }).catch(function() {});
-}
-
-function stopPipeline() {
-    post('/api/audio/stop', {}).then(function() {
-        document.getElementById('btn-start').disabled = false;
-        document.getElementById('btn-stop').disabled = true;
-        document.getElementById('pipeline-status').textContent = 'Off';
-    }).catch(function() {});
-}
-
-function setVolume(val) {
-    post('/api/audio/volume', { value: val }).then(function(d) {
-        document.getElementById('status-volume').textContent = d.volume.toFixed(2);
-    }).catch(function() {});
-}
-
-function toggleMute() {
-    muted = !muted;
-    post('/api/audio/mute', { muted: muted }).then(function(d) {
-        document.getElementById('btn-mute').textContent = muted ? '🔊 Unmute' : '🔇 Mute';
-        document.getElementById('status-muted').textContent = muted ? 'Yes' : 'No';
-    }).catch(function() {});
-}
-
-function dbToPercent(db) {
-    // Map -60 dB → 0%, 0 dB → 100%, clip at both ends
-    if (db == null) return 0;
-    return Math.max(0, Math.min(100, (db + 60) / 60 * 100));
-}
-
-function formatDb(db) {
-    if (db == null) return '—';
-    if (db <= -60) return '-∞';
-    return db.toFixed(1) + ' dB';
-}
-
-function refreshStatus() {
-    fetch('/api/audio/status').then(function(r) { return r.json(); }).then(function(d) {
-        document.getElementById('pipeline-status').textContent = d.running ? 'Running' : 'Off';
-        document.getElementById('status-format').textContent = d.format || '—';
-        document.getElementById('status-input').textContent = d.inputName || 'default';
-        document.getElementById('status-output').textContent = d.outputName || 'default';
-        document.getElementById('status-volume').textContent = d.volume.toFixed(2);
-        document.getElementById('status-muted').textContent = d.muted ? 'Yes' : 'No';
-        if (d.running) {
-            document.getElementById('btn-start').disabled = true;
-            document.getElementById('btn-stop').disabled = false;
-        }
-
-        // Level meters
-        document.getElementById('meter-in-peak').style.width = dbToPercent(d.inputPeakDb) + '%';
-        document.getElementById('meter-in-peak-val').textContent = formatDb(d.inputPeakDb);
-        document.getElementById('meter-in-rms').style.width = dbToPercent(d.inputRmsDb) + '%';
-        document.getElementById('meter-in-rms-val').textContent = formatDb(d.inputRmsDb);
-        document.getElementById('meter-out-peak').style.width = dbToPercent(d.outputPeakDb) + '%';
-        document.getElementById('meter-out-peak-val').textContent = formatDb(d.outputPeakDb);
-        document.getElementById('meter-out-rms').style.width = dbToPercent(d.outputRmsDb) + '%';
-        document.getElementById('meter-out-rms-val').textContent = formatDb(d.outputRmsDb);
     }).catch(function() {});
 }
 
 // ── Event wiring ────────────────────────────────────────────
 
-document.getElementById('btn-scan').addEventListener('click', populateDevices);
-document.getElementById('btn-start').addEventListener('click', startPipeline);
-document.getElementById('btn-stop').addEventListener('click', stopPipeline);
-document.getElementById('btn-mute').addEventListener('click', toggleMute);
+document.getElementById('btn-add-effect').addEventListener('click', function() {
+    var type = document.getElementById('effect-type').value;
+    addEffect(type);
+});
+
 document.getElementById('btn-save-preset').addEventListener('click', savePreset);
 
-document.getElementById('volume').addEventListener('input', function() {
-    document.getElementById('volume-val').textContent = this.value + '%';
-    setVolume(this.value);
+document.getElementById('btn-load-preset').addEventListener('click', function() {
+    var id = document.getElementById('preset-select').value;
+    if (id) applyPreset(id);
 });
-
-// ── Effect bypass wiring ─────────────────────────────────────
-
-document.querySelectorAll('.effect-card').forEach(function(card) {
-    var effectId = card.getAttribute('data-effect-id');
-    initEffectBypass(effectId);
-    card.querySelector('.effect-bypass').addEventListener('click', function() {
-        toggleEffectBypass(effectId);
-    });
-});
-
-// ── Effect slider value displays ─────────────────────────────
-
-// EQ (8 bands, effectId=1)
-['60','200','500','1000','2000','4000','8000','12000'].forEach(function(freq) {
-    bindSlider('eq-gain-' + freq + '-1', null, function(v) { return freq + ' Hz: ' + v + ' dB'; });
-    bindSlider('eq-q-' + freq + '-1', null, function(v) { return 'Q: ' + parseFloat(v).toFixed(1); });
-});
-
-// Gain (effectId=2)
-bindSlider('gain-db-2', 'gain-val-2', function(v) { return v + ' dB'; });
-
-// Distortion (effectId=3)
-bindSlider('dist-drive-3', 'dist-drive-val-3', function(v) { return v + '%'; });
-bindSlider('dist-tone-3', 'dist-tone-val-3', function(v) { return v + '%'; });
-bindSlider('dist-level-3', 'dist-level-val-3', function(v) { return v + '%'; });
-
-// Compressor 1 (effectId=4)
-bindSlider('comp-thresh-4', 'comp-thresh-val-4', function(v) { return v + ' dB'; });
-bindSlider('comp-ratio-4', 'comp-ratio-val-4', function(v) { return v + ':1'; });
-bindSlider('comp-attack-4', 'comp-attack-val-4', function(v) { return parseFloat(v).toFixed(1) + ' ms'; });
-bindSlider('comp-release-4', 'comp-release-val-4', function(v) { return v + ' ms'; });
-bindSlider('comp-makeup-4', 'comp-makeup-val-4', function(v) { return v + ' dB'; });
-
-// Compressor 2 (effectId=8)
-bindSlider('comp-thresh-8', 'comp-thresh-val-8', function(v) { return v + ' dB'; });
-bindSlider('comp-ratio-8', 'comp-ratio-val-8', function(v) { return v + ':1'; });
-bindSlider('comp-attack-8', 'comp-attack-val-8', function(v) { return parseFloat(v).toFixed(1) + ' ms'; });
-bindSlider('comp-release-8', 'comp-release-val-8', function(v) { return v + ' ms'; });
-bindSlider('comp-makeup-8', 'comp-makeup-val-8', function(v) { return v + ' dB'; });
-
-// Limiter (effectId=5)
-bindSlider('lim-thresh-5', 'lim-thresh-val-5', function(v) { return v + ' dB'; });
-bindSlider('lim-release-5', 'lim-release-val-5', function(v) { return v + ' ms'; });
-
-// Delay (effectId=6)
-bindSlider('dly-time-6', 'dly-time-val-6', function(v) { return v + ' ms'; });
-bindSlider('dly-feedback-6', 'dly-feedback-val-6', function(v) { return v + '%'; });
-bindSlider('dly-mix-6', 'dly-mix-val-6', function(v) { return v + '% wet'; });
-
-// Output Gain (effectId=7)
-bindSlider('gain-db-7', 'gain-val-7', function(v) { return v + ' dB'; });
 
 // ── Init ────────────────────────────────────────────────────
 
-// Wire all effect sliders to POST param changes
-[1, 2, 3, 4, 8, 5, 6, 7].forEach(function(eid) {
-    wireEffectSliders(eid);
-});
-
-setInterval(function() {
-    if (!document.getElementById('btn-start').disabled) refreshStatus();
-}, 2000);
-
 refreshPresets();
-log('Page ready. Click Scan Devices to begin.', '#fbbf24');
+refreshChain();
+log('Page ready.', '#fbbf24');
 </script>
 
 </div>

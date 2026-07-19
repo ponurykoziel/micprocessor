@@ -10,6 +10,14 @@ import java.util.Map;
  * Parameters are set via {@link #setParam(String, double)} and exposed
  * via {@link #getParams()} for the status API.
  * </p>
+ * <p>
+ * Every effect has two built-in mechanisms:
+ * <ul>
+ *   <li><b>Bypass</b> — when on, the effect is skipped entirely.</li>
+ *   <li><b>Mix</b> (0–100) — blends between the dry (original) and wet
+ *       (processed) signal. 0 = fully dry, 100 = fully wet.</li>
+ * </ul>
+ * </p>
  */
 public interface AudioEffect {
 
@@ -28,6 +36,19 @@ public interface AudioEffect {
     /** Whether this effect is currently bypassed. */
     boolean isBypassed();
 
+    /** Set wet/dry mix (0–100). 0 = fully dry, 100 = fully wet. */
+    void setMix(double mix);
+
+    /** Get current wet/dry mix (0–100). */
+    double getMix();
+
     /** All current parameters, for status reporting. */
     Map<String, Double> getParams();
+
+    /**
+     * Notify the effect of the current sample rate.
+     * Default is a no-op; effects that depend on timing/frequency
+     * should override to recompute coefficients.
+     */
+    default void setSampleRate(double sampleRate) {}
 }
