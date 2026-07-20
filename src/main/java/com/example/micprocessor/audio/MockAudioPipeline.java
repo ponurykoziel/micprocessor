@@ -33,6 +33,11 @@ public class MockAudioPipeline implements AudioPipeline {
         d2.put("description", "Secondary virtual input (mock)");
         d2.put("vendor", "MicProcessor Mock");
         devices.add(d2);
+        Map<String, String> web = new LinkedHashMap<>();
+        web.put("name", "Web (browser)");
+        web.put("description", "Browser input via Web Audio API — use mic from website, speakers from hardware, or vice versa");
+        web.put("vendor", "MicProcessor Web Audio");
+        devices.add(web);
         return devices;
     }
 
@@ -49,6 +54,11 @@ public class MockAudioPipeline implements AudioPipeline {
         d2.put("description", "Secondary virtual output (mock)");
         d2.put("vendor", "MicProcessor Mock");
         devices.add(d2);
+        Map<String, String> web = new LinkedHashMap<>();
+        web.put("name", "Web (browser)");
+        web.put("description", "Browser output via Web Audio API — use mic from website, speakers from hardware, or vice versa");
+        web.put("vendor", "MicProcessor Web Audio");
+        devices.add(web);
         return devices;
     }
 

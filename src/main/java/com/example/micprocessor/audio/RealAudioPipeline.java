@@ -47,12 +47,24 @@ public class RealAudioPipeline implements AudioPipeline {
 
     @Override
     public List<Map<String, String>> listInputDevices() {
-        return JvmDeviceLister.listInputs();
+        List<Map<String, String>> devices = JvmDeviceLister.listInputs();
+        appendWebDevice(devices, "input");
+        return devices;
     }
 
     @Override
     public List<Map<String, String>> listOutputDevices() {
-        return JvmDeviceLister.listOutputs();
+        List<Map<String, String>> devices = JvmDeviceLister.listOutputs();
+        appendWebDevice(devices, "output");
+        return devices;
+    }
+
+    private static void appendWebDevice(List<Map<String, String>> devices, String kind) {
+        Map<String, String> web = new LinkedHashMap<>();
+        web.put("name", "Web (browser)");
+        web.put("description", "Browser " + kind + " via Web Audio API — use mic from website, speakers from hardware, or vice versa");
+        web.put("vendor", "MicProcessor Web Audio");
+        devices.add(web);
     }
 
     // ── Pipeline lifecycle ──────────────────────────────────────────

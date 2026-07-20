@@ -72,6 +72,8 @@ Microphone  →  Effect Chain  →  Speakers
 
 The pipeline is device-agnostic. `AudioSource` and `AudioSink` are interfaces — the JVM implementation wraps `javax.sound.sampled`, but the effect chain operates on plain `float[]` buffers with no knowledge of the underlying hardware. Swap in a file source, a Web Audio sink, or a mock for testing.
 
+Every device list (input and output) includes a **Web (browser)** option after all physical devices. This lets you mix and match: capture mic from the browser while outputting to hardware speakers, or use a hardware mic and send the processed signal to the browser. The Web Audio path uses the browser's `getUserMedia` / `AudioContext` APIs.
+
 ### Effect Chain
 
 Effect chain is a single-track effect composite.
