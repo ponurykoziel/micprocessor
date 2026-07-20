@@ -41,6 +41,12 @@
                     </select>
                     <button id="btn-load-preset" class="btn btn-primary">Load</button>
                 </div>
+                <!-- Web Audio controls -->
+                <div style="display:flex;gap:6px;align-items:center;">
+                    <button id="btn-web-mic" class="btn-small btn-primary" onclick="startWebAudio('input')" title="Grant browser mic access">🎤 Grant Mic</button>
+                    <button id="btn-web-speaker" class="btn-small btn-primary" onclick="startWebAudio('output')" title="Enable browser audio output">🔊 Enable Output</button>
+                    <button id="btn-web-both" class="btn-small btn-primary" onclick="startWebAudio('both')" title="Browser mic + output">🔗 Both</button>
+                </div>
             </div>
         </div>
     </div>
@@ -630,6 +636,182 @@ fetch('/api/presets').then(function(r) { return r.json(); }).then(function(prese
         wireChainPresetSelects();
     }).catch(function(){});
 });
+
+// ── Web Audio (browser mic/speakers) ────────────────────────
+
+var webAudioCtx = null;
+var webAudioInputNode = null;   // ScriptProcessorNode for capture
+var webAudioOutputNode = null;  // ScriptProcessorNode for playback
+var webAudioWs = null;
+var webAudioDirection = null;   // 'input', 'output', or 'both'
+var webAudioSampleRate = 44100;
+var webAudioChannels = 1;
+var webAudioBufferSize = 1024;  // frames per chunk
+
+function startWebAudio(direction) {
+    if (webAudioWs && webAudioWs.readyState === WebSocket.OPEN) {
+        log('Web Audio already connected', '#fbbf24');
+        return;
+    }
+
+    webAudioDirection = direction;
+
+    // Open WebSocket
+    var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    var wsUrl = proto + '//' + location.host + '/ws/audio';
+    webAudioWs = new WebSocket(wsUrl);
+    webAudioWs.binaryType = 'arraybuffer';
+
+    webAudioWs.onopen = function() {
+        log('Web Audio WS connected', '#4ade80');
+        // Send handshake
+        webAudioWs.send(JSON.stringify({
+            sampleRate: webAudioSampleRate,
+            channels: webAudioChannels,
+            direction: direction
+        }));
+    };
+
+    webAudioWs.onmessage = function(evt) {
+        if (typeof evt.data === 'string') {
+            // Handshake response
+            try {
+                var ack = JSON.parse(evt.data);
+                if (ack.status === 'ok') {
+                    log('Web Audio handshake OK — ' + direction, '#4ade80');
+                    setupWebAudioNodes(direction);
+                } else if (ack.error) {
+                    log('Web Audio error: ' + ack.error, '#f87171');
+                }
+            } catch(e) {}
+            return;
+        }
+        // Binary: float32 PCM from server (output direction)
+        if (webAudioOutputNode && (direction === 'output' || direction === 'both')) {
+            var floats = new Float32Array(evt.data);
+            // Push to output buffer
+            if (!webAudioOutputBuffer) webAudioOutputBuffer = [];
+            for (var i = 0; i < floats.length; i++) {
+                webAudioOutputBuffer.push(floats[i]);
+            }
+            // Cap buffer to prevent runaway latency
+            while (webAudioOutputBuffer.length > webAudioSampleRate * 2) {
+                webAudioOutputBuffer.shift();
+            }
+        }
+    };
+
+    webAudioWs.onclose = function() {
+        log('Web Audio WS closed', '#fbbf24');
+        teardownWebAudioNodes();
+        webAudioWs = null;
+    };
+
+    webAudioWs.onerror = function(err) {
+        log('Web Audio WS error', '#f87171');
+    };
+}
+
+var webAudioOutputBuffer = [];
+
+function setupWebAudioNodes(direction) {
+    try {
+        webAudioCtx = new (window.AudioContext || window.webkitAudioContext)({sampleRate: webAudioSampleRate});
+
+        if (direction === 'input' || direction === 'both') {
+            navigator.mediaDevices.getUserMedia({audio: {sampleRate: webAudioSampleRate, channelCount: webAudioChannels, echoCancellation: false, noiseSuppression: false, autoGainControl: false}})
+                .then(function(stream) {
+                    var source = webAudioCtx.createMediaStreamSource(stream);
+                    webAudioInputNode = webAudioCtx.createScriptProcessor(webAudioBufferSize, webAudioChannels, 1);
+                    webAudioInputNode.onaudioprocess = function(e) {
+                        if (!webAudioWs || webAudioWs.readyState !== WebSocket.OPEN) return;
+                        var input = e.inputBuffer.getChannelData(0);
+                        var buf = new ArrayBuffer(input.length * 4);
+                        var view = new DataView(buf);
+                        for (var i = 0; i < input.length; i++) {
+                            view.setFloat32(i * 4, input[i], true); // little-endian
+                        }
+                        try { webAudioWs.send(buf); } catch(ignored) {}
+                    };
+                    source.connect(webAudioInputNode);
+                    webAudioInputNode.connect(webAudioCtx.destination); // monitor locally
+                    log('🎤 Browser mic active', '#4ade80');
+                    updateWebAudioButtons();
+                })
+                .catch(function(err) {
+                    log('Mic access denied: ' + err.message, '#f87171');
+                });
+        }
+
+        if (direction === 'output' || direction === 'both') {
+            webAudioOutputNode = webAudioCtx.createScriptProcessor(webAudioBufferSize, 1, webAudioChannels);
+            webAudioOutputNode.onaudioprocess = function(e) {
+                var output = e.outputBuffer.getChannelData(0);
+                var available = Math.min(output.length, webAudioOutputBuffer.length);
+                for (var i = 0; i < available; i++) {
+                    output[i] = webAudioOutputBuffer.shift();
+                }
+                // Zero-fill remainder
+                for (var i = available; i < output.length; i++) {
+                    output[i] = 0;
+                }
+            };
+            webAudioOutputNode.connect(webAudioCtx.destination);
+            log('🔊 Browser output active', '#4ade80');
+            updateWebAudioButtons();
+        }
+    } catch(e) {
+        log('Web Audio setup failed: ' + e.message, '#f87171');
+    }
+}
+
+function teardownWebAudioNodes() {
+    if (webAudioInputNode) {
+        try { webAudioInputNode.disconnect(); } catch(e) {}
+        webAudioInputNode = null;
+    }
+    if (webAudioOutputNode) {
+        try { webAudioOutputNode.disconnect(); } catch(e) {}
+        webAudioOutputNode = null;
+    }
+    if (webAudioCtx) {
+        try { webAudioCtx.close(); } catch(e) {}
+        webAudioCtx = null;
+    }
+    webAudioOutputBuffer = [];
+    updateWebAudioButtons();
+}
+
+function stopWebAudio() {
+    if (webAudioWs) {
+        webAudioWs.close();
+        webAudioWs = null;
+    }
+    teardownWebAudioNodes();
+}
+
+function updateWebAudioButtons() {
+    var micBtn = document.getElementById('btn-web-mic');
+    var spkBtn = document.getElementById('btn-web-speaker');
+    if (micBtn) {
+        if (webAudioInputNode) {
+            micBtn.textContent = '🎤 Mic Active';
+            micBtn.className = 'btn-small btn-good';
+        } else {
+            micBtn.textContent = '🎤 Grant Mic';
+            micBtn.className = 'btn-small btn-primary';
+        }
+    }
+    if (spkBtn) {
+        if (webAudioOutputNode) {
+            spkBtn.textContent = '🔊 Output Active';
+            spkBtn.className = 'btn-small btn-good';
+        } else {
+            spkBtn.textContent = '🔊 Enable Output';
+            spkBtn.className = 'btn-small btn-primary';
+        }
+    }
+}
 
 log('Page ready.', '#fbbf24');
 </script>

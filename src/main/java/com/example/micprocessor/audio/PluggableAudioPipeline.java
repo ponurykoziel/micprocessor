@@ -1,5 +1,6 @@
 package com.example.micprocessor.audio;
 
+import com.example.micprocessor.websocket.WebAudioSessionRegistry;
 import org.jboss.logging.Logger;
 
 import java.util.*;
@@ -21,6 +22,7 @@ public class PluggableAudioPipeline implements AudioPipeline {
 
     private static final Logger LOG = Logger.getLogger(PluggableAudioPipeline.class);
     private static final int BUFFER_FRAMES = 1024;
+    private static final String WEB_DEVICE_NAME = "Web (browser)";
 
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean muted = new AtomicBoolean(false);
@@ -38,13 +40,22 @@ public class PluggableAudioPipeline implements AudioPipeline {
     private volatile String currentOutputName;
     private volatile AudioFormatSpec activeFormat;
 
+    private final WebAudioSessionRegistry webRegistry;
+
     // ── Constructors ───────────────────────────────────────────────
 
-    public PluggableAudioPipeline() {}
+    public PluggableAudioPipeline() {
+        this.webRegistry = null;
+    }
 
     public PluggableAudioPipeline(AudioSource source, AudioSink sink) {
         this.source = source;
         this.sink = sink;
+        this.webRegistry = null;
+    }
+
+    public PluggableAudioPipeline(WebAudioSessionRegistry webRegistry) {
+        this.webRegistry = webRegistry;
     }
 
     // ── Setters for late binding ───────────────────────────────────
@@ -88,14 +99,24 @@ public class PluggableAudioPipeline implements AudioPipeline {
             AudioFormatSpec fmt = AudioFormatSpec.cdQuality();
             activeFormat = fmt;
 
+            // Resolve source: Web or JVM
             if (source == null) {
-                source = new JvmAudioSource(inputName);
+                if (WEB_DEVICE_NAME.equals(inputName) && webRegistry != null) {
+                    source = new WebAudioSource(webRegistry);
+                } else {
+                    source = new JvmAudioSource(inputName);
+                }
             }
             source.open(fmt);
             source.start();
 
+            // Resolve sink: Web or JVM
             if (sink == null) {
-                sink = new JvmAudioSink(outputName);
+                if (WEB_DEVICE_NAME.equals(outputName) && webRegistry != null) {
+                    sink = new WebAudioSink(webRegistry);
+                } else {
+                    sink = new JvmAudioSink(outputName);
+                }
             }
             sink.open(fmt);
             sink.start();
