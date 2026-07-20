@@ -112,15 +112,13 @@ function renderEffectGrid(chain) {
         html += '<div class="tile-header">';
         html += '<h4>' + esc(e.type.charAt(0).toUpperCase() + e.type.slice(1)) + '</h4>';
         html += '<div class="tile-actions">';
+        html += '<button class="btn-small btn-primary" onclick="moveEffect(' + e.id + ',-1)" title="Move left">◀</button>';
+        html += '<button class="btn-small btn-primary" onclick="moveEffect(' + e.id + ',1)" title="Move right">▶</button>';
         html += '<button class="tile-size-btn' + (sz.w === 2 ? ' active' : '') + '" onclick="setEffectSize(' + e.id + ',2,' + sz.h + ')" title="Narrow">◫</button>';
         html += '<button class="tile-size-btn' + (sz.w === 4 ? ' active' : '') + '" onclick="setEffectSize(' + e.id + ',4,' + sz.h + ')" title="Default">▣</button>';
         html += '<button class="tile-size-btn' + (sz.w === 6 ? ' active' : '') + '" onclick="setEffectSize(' + e.id + ',6,' + sz.h + ')" title="Wide">▰</button>';
         html += '<button class="tile-size-btn' + (sz.w === 8 ? ' active' : '') + '" onclick="setEffectSize(' + e.id + ',8,' + sz.h + ')" title="Full">▬</button>';
         html += '<button class="btn-small btn-danger" onclick="removeEffect(' + e.id + ')" title="Remove">✕</button>';
-        html += '</div>';
-        html += '<div class="tile-order">';
-        html += '<button class="tile-order-btn" onclick="moveEffect(' + e.id + ',-1)" title="Move left">◀</button>';
-        html += '<button class="tile-order-btn" onclick="moveEffect(' + e.id + ',1)" title="Move right">▶</button>';
         html += '</div>';
         html += '</div>';
         html += '<div class="tile-body">';
@@ -549,7 +547,7 @@ function wireChainPresetSelects() {
     fetch('/api/presets').then(function(r) { return r.json(); }).then(function(presets) {
         document.querySelectorAll('.chain-preset-select').forEach(function(sel) {
             var effectId = parseInt(sel.getAttribute('data-effect-id'));
-            var currentVal = sel.value;
+            var currentVal = sel.getAttribute('data-chain-preset-id') || '';
             sel.innerHTML = '<option value="">— None —</option>';
             (presets || []).forEach(function(p) {
                 var opt = document.createElement('option');
