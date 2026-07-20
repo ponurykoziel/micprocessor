@@ -348,6 +348,14 @@ function renderEffectControls(e) {
             html += '<div class="form-group"><label>Overlap <span id="ps-overlap-val-' + e.id + '">' + (p.overlap || 50) + '%</span></label>';
             html += '<input type="range" min="10" max="90" value="' + (p.overlap || 50) + '" data-key="overlap" data-caption="ps-overlap-val-' + e.id + '" data-format="%" id="ps-overlap-' + e.id + '"></div>';
             break;
+        case 'chain':
+            html += '<div class="form-group">';
+            html += '<label>Preset <span id="chain-preset-name-' + e.id + '">' + (e.chainPresetId ? 'Loading…' : 'No preset loaded') + '</span></label>';
+            html += '<select class="chain-preset-select" data-effect-id="' + e.id + '" data-chain-preset-id="' + (e.chainPresetId || '') + '" style="width:100%;">';
+            html += '<option value="">— None —</option>';
+            html += '</select>';
+            html += '</div>';
+            break;
     }
     return html;
 }

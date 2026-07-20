@@ -86,6 +86,8 @@ All processing is **zero-latency**. No lookahead, no delay compensation, no FFT-
 
 Fifteen effect types: Gain, EQ (8-band), Distortion (5 modes), Compressor, Limiter, Delay, Noise Gate, Phaser, Reverb, Chorus, Bitcrusher, Ring Modulator, Phase Inverter, Twin Compressor, Pitch Shifter.
 
+Additionally, an effect chain can be used as an effect in another chain.
+
 ### Metering
 
 Input and output levels for accumulated peak, RMS, and LUFS over ~500ms windows in the audio thread. No greedy polling burden on the audio path. Clipping detection on both input and output.
