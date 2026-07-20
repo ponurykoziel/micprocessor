@@ -486,20 +486,23 @@ function refreshChain() {
     }
     fetch('/api/audio/chain').then(function(r) { return r.json(); }).then(function(chain) {
         renderEffectGrid(chain);
-        setTimeout(function() { wireChainPresetSelects(); }, 100);
+        wireChainPresetSelects();
     }).catch(function(){});
 }
 
 // ── Presets ─────────────────────────────────────────────────
 
+var cachedPresets = [];
+
 function refreshPresets() {
     fetch('/api/presets')
         .then(function(r) { return r.json(); })
         .then(function(presets) {
+            cachedPresets = presets || [];
             var sel = document.getElementById('preset-select');
             if (!sel) return;
             sel.innerHTML = '<option value="">— Load preset —</option>';
-            (presets || []).forEach(function(p) {
+            cachedPresets.forEach(function(p) {
                 var opt = document.createElement('option');
                 opt.value = p.id;
                 opt.textContent = p.name;
@@ -544,8 +547,12 @@ document.getElementById('btn-load-preset').addEventListener('click', function() 
 // ── Chain effect preset wiring ──────────────────────────────
 
 function wireChainPresetSelects() {
-    fetch('/api/presets').then(function(r) { return r.json(); }).then(function(presets) {
-        document.querySelectorAll('.chain-preset-select').forEach(function(sel) {
+    var selects = document.querySelectorAll('.chain-preset-select');
+    if (selects.length === 0) return;
+
+    // Use cached presets if available, otherwise fetch
+    function populate(presets) {
+        selects.forEach(function(sel) {
             var effectId = parseInt(sel.getAttribute('data-effect-id'));
             var currentVal = sel.getAttribute('data-chain-preset-id') || '';
             sel.innerHTML = '<option value="">— None —</option>';
@@ -556,14 +563,13 @@ function wireChainPresetSelects() {
                 if (p.id === currentVal) opt.selected = true;
                 sel.appendChild(opt);
             });
-            // Wire change event (only once)
-            if (!sel._wired) {
-                sel._wired = true;
+            // Wire change event (only once per element instance)
+            if (sel.getAttribute('data-wired') !== '1') {
+                sel.setAttribute('data-wired', '1');
                 sel.addEventListener('change', function() {
                     var pid = this.value;
                     var nameEl = document.getElementById('chain-preset-name-' + effectId);
                     if (!pid) {
-                        // Clear
                         post('/api/audio/effects/' + effectId + '/chain-preset', { presetId: '' }).then(function() {
                             if (nameEl) nameEl.textContent = 'No preset loaded';
                             log('Chain cleared', '#fbbf24');
@@ -577,21 +583,46 @@ function wireChainPresetSelects() {
                         log('Chain preset loaded: ' + d.presetName, '#4ade80');
                     }).catch(function(err) {
                         log('Failed to load chain preset: ' + err.message, '#f87171');
-                        // Reset select on error
                         this.value = '';
                         if (nameEl) nameEl.textContent = 'No preset loaded';
                     });
                 });
             }
         });
-    }).catch(function() {});
+    }
+
+    if (cachedPresets.length > 0) {
+        populate(cachedPresets);
+    } else {
+        fetch('/api/presets').then(function(r) { return r.json(); }).then(function(presets) {
+            cachedPresets = presets || [];
+            populate(cachedPresets);
+        }).catch(function() {});
+    }
 }
 
 // ── Init ────────────────────────────────────────────────────
 
-refreshPresets();
-refreshChain();
-setTimeout(function() { wireChainPresetSelects(); }, 200);
+// Fetch presets first, then chain — so cachedPresets is ready for wireChainPresetSelects
+fetch('/api/presets').then(function(r) { return r.json(); }).then(function(presets) {
+    cachedPresets = presets || [];
+    var sel = document.getElementById('preset-select');
+    if (sel) {
+        sel.innerHTML = '<option value="">— Load preset —</option>';
+        cachedPresets.forEach(function(p) {
+            var opt = document.createElement('option');
+            opt.value = p.id;
+            opt.textContent = p.name;
+            sel.appendChild(opt);
+        });
+    }
+}).catch(function() {}).then(function() {
+    return fetch('/api/audio/chain').then(function(r) { return r.json(); }).then(function(chain) {
+        renderEffectGrid(chain);
+        wireChainPresetSelects();
+    }).catch(function(){});
+});
+
 log('Page ready.', '#fbbf24');
 </script>
 
