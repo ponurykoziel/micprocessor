@@ -7,7 +7,6 @@ import jakarta.websocket.*;
 import jakarta.websocket.server.ServerEndpoint;
 import org.jboss.logging.Logger;
 
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Map;
@@ -68,17 +67,17 @@ public class WebAudioSocket {
                     registry.registerOutput(session);
                     break;
                 default:
-                    session.getBasicRemote().sendText("{\"error\":\"Invalid direction: " + direction + "\"}");
+                    session.getAsyncRemote().sendText("{\"error\":\"Invalid direction: " + direction + "\"}");
                     return;
             }
 
             String ack = String.format("{\"status\":\"ok\",\"sampleRate\":%.0f,\"channels\":%d}", sampleRate, channels);
-            session.getBasicRemote().sendText(ack);
+            session.getAsyncRemote().sendText(ack);
         } catch (Exception e) {
             LOG.error("Handshake failed", e);
             try {
-                session.getBasicRemote().sendText("{\"error\":\"" + e.getMessage() + "\"}");
-            } catch (IOException ignored) {}
+                session.getAsyncRemote().sendText("{\"error\":\"" + e.getMessage() + "\"}");
+            } catch (Exception ignored) {}
         }
     }
 

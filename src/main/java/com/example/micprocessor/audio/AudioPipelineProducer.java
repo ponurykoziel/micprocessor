@@ -1,7 +1,9 @@
 package com.example.micprocessor.audio;
 
+import com.example.micprocessor.websocket.WebAudioSessionRegistry;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
+import jakarta.inject.Inject;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
@@ -29,6 +31,9 @@ public class AudioPipelineProducer {
     @ConfigProperty(name = "micprocessor.audio.enabled", defaultValue = "true")
     boolean audioEnabled;
 
+    @Inject
+    WebAudioSessionRegistry webRegistry;
+
     private volatile AudioPipeline instance;
 
     @Produces
@@ -41,7 +46,7 @@ public class AudioPipelineProducer {
                 if (p == null) {
                     if (audioEnabled) {
                         LOG.info("Audio enabled — creating PluggableAudioPipeline (no hardware touched yet)");
-                        p = new PluggableAudioPipeline();
+                        p = new PluggableAudioPipeline(webRegistry);
                     } else {
                         LOG.info("Audio disabled — creating MockAudioPipeline");
                         p = new MockAudioPipeline();

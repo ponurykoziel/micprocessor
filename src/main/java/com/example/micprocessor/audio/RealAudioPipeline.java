@@ -62,7 +62,7 @@ public class RealAudioPipeline implements AudioPipeline {
     private static void appendWebDevice(List<Map<String, String>> devices, String kind) {
         Map<String, String> web = new LinkedHashMap<>();
         web.put("name", "Web (browser)");
-        web.put("description", "Browser " + kind + " via Web Audio API — use mic from website, speakers from hardware, or vice versa");
+        web.put("description", "Browser " + kind + " via Web Audio API");
         web.put("vendor", "MicProcessor Web Audio");
         devices.add(web);
     }

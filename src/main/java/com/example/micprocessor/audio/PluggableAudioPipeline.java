@@ -84,7 +84,7 @@ public class PluggableAudioPipeline implements AudioPipeline {
     private static void appendWebDevice(List<Map<String, String>> devices, String kind) {
         Map<String, String> web = new LinkedHashMap<>();
         web.put("name", "Web (browser)");
-        web.put("description", "Browser " + kind + " via Web Audio API — use mic from website, speakers from hardware, or vice versa");
+        web.put("description", "Browser " + kind + " via Web Audio API");
         web.put("vendor", "MicProcessor Web Audio");
         devices.add(web);
     }
@@ -145,8 +145,8 @@ public class PluggableAudioPipeline implements AudioPipeline {
         if (processingThread != null) {
             try { processingThread.join(2000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         }
-        if (source != null) { source.stop(); source.close(); }
-        if (sink != null) { sink.stop(); sink.close(); }
+        if (source != null) { source.stop(); source.close(); source = null; }
+        if (sink != null) { sink.stop(); sink.close(); sink = null; }
         activeFormat = null;
         inputMeter.reset();
         outputMeter.reset();
