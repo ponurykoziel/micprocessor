@@ -16,9 +16,14 @@ import io.quarkus.runtime.StartupEvent;
 
 import jakarta.enterprise.event.Observes;
 
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -57,7 +62,12 @@ public class VcServer implements VcServerConnectionHandler {
     private final Map<String, VcClientSession> sessions = new ConcurrentHashMap<>();
     private final AtomicInteger clientIdCounter = new AtomicInteger(0);
 
+    /** In-memory event log for the VC server status page. */
+    private final List<Event> events = new CopyOnWriteArrayList<>();
+    private static final int MAX_EVENTS = 200;
+
     private ScheduledExecutorService tickExecutor;
+    private volatile boolean running = false;
 
     // ── Lifecycle ──────────────────────────────────────────────────
 
@@ -84,6 +94,8 @@ public class VcServer implements VcServerConnectionHandler {
 
         tickExecutor.scheduleAtFixedRate(this::tick, TICK_INTERVAL_MS, TICK_INTERVAL_MS, TimeUnit.MILLISECONDS);
 
+        running = true;
+        event("server", "started", "VC server started — tick scheduler running at 10ms interval");
         LOG.info("VC server started — tick scheduler running at 10ms interval");
     }
 
@@ -95,6 +107,7 @@ public class VcServer implements VcServerConnectionHandler {
     void onStop(@Observes ShutdownEvent event) {
         if (tickExecutor != null) {
             LOG.info("VC server stopping...");
+            running = false;
             tickExecutor.shutdownNow();
             // Close all sessions
             for (VcClientSession session : sessions.values()) {
@@ -103,6 +116,7 @@ public class VcServer implements VcServerConnectionHandler {
             }
             sessions.clear();
             rooms.clear();
+            event("server", "stopped", "VC server stopped");
             LOG.info("VC server stopped");
         }
     }
@@ -145,6 +159,7 @@ public class VcServer implements VcServerConnectionHandler {
 
         if (sessions.size() >= config.getMaxClients()) {
             LOG.warn("VC server full — rejecting connection");
+            event("connection", "rejected", "Connection rejected — server full");
             transport.send(VcFrame.encodeError(VcFrame.ERR_SERVER_FULL,
                     "{\"message\":\"Server is full\"}"));
             transport.close();
@@ -154,6 +169,7 @@ public class VcServer implements VcServerConnectionHandler {
         // Generate a temporary session ID — the real clientId is assigned after handshake
         String tempId = "tmp-" + transport.getRemoteAddress();
         LOG.infof("VC: new connection from %s", transport.getRemoteAddress());
+        event("connection", "opened", "New connection from " + transport.getRemoteAddress());
 
         // Set up message handler to process frames
         transport.onMessage(data -> handleIncomingFrame(transport, data));
@@ -165,6 +181,7 @@ public class VcServer implements VcServerConnectionHandler {
         VcClientSession session = findSessionByTransport(transport);
         if (session != null) {
             LOG.infof("VC: %s disconnected", session.getNickname());
+            event("connection", "closed", session.getNickname() + " (" + session.getClientId() + ") disconnected");
             cleanupSession(session);
         }
     }
@@ -215,6 +232,7 @@ public class VcServer implements VcServerConnectionHandler {
         sessions.put(clientId, session);
 
         LOG.infof("VC: handshake OK — clientId=%s, nickname=%s", clientId, hs.nickname());
+        event("handshake", "ok", hs.nickname() + " handshaked — clientId=" + clientId);
 
         transport.send(VcFrame.encodeHandshakeAck(clientId,
                 VcFrame.SAMPLE_RATE, VcFrame.CHANNELS, VcFrame.FRAME_SAMPLES));
@@ -265,6 +283,7 @@ public class VcServer implements VcServerConnectionHandler {
                 }
                 session.joinRoom(room);
                 String participants = String.join(",", room.getParticipantNames());
+                event("room", "join", session.getNickname() + " joined room '" + room.getName() + "' (" + roomId + ")");
                 sendControlAck(transport, ctrl.controlCode(), true,
                         String.format("{\"roomId\":\"%s\",\"participants\":[\"%s\"]}",
                                 roomId, participants));
@@ -272,7 +291,11 @@ public class VcServer implements VcServerConnectionHandler {
 
             case VcFrame.CTRL_LEAVE_ROOM -> {
                 if (session == null) return;
+                VcRoom leftRoom = session.getCurrentRoom();
                 session.leaveRoom();
+                if (leftRoom != null) {
+                    event("room", "leave", session.getNickname() + " left room '" + leftRoom.getName() + "'");
+                }
                 sendControlAck(transport, ctrl.controlCode(), true, "{}");
             }
 
@@ -311,6 +334,7 @@ public class VcServer implements VcServerConnectionHandler {
                 VcRoom room = new VcRoom(roomId, roomName, VcFrame.FRAME_SAMPLES);
                 rooms.put(roomId, room);
                 LOG.infof("VC: room created — id=%s, name=%s", roomId, roomName);
+                event("room", "created", "Room '" + roomName + "' created (" + roomId + ") by " + session.getNickname());
                 sendControlAck(transport, ctrl.controlCode(), true,
                         String.format("{\"roomId\":\"%s\"}", roomId));
             }
@@ -398,7 +422,31 @@ public class VcServer implements VcServerConnectionHandler {
         return json.substring(start, end);
     }
 
+    // ── Event log ──────────────────────────────────────────────────
+
+    private void event(String category, String action, String detail) {
+        Event e = new Event(Instant.now(), category, action, detail);
+        events.add(e);
+        while (events.size() > MAX_EVENTS) {
+            events.remove(0);
+        }
+    }
+
+    public record Event(Instant time, String category, String action, String detail) {}
+
+    public List<Event> getEvents() {
+        return Collections.unmodifiableList(new ArrayList<>(events));
+    }
+
     // ── Accessors (for testing/monitoring) ─────────────────────────
+
+    public boolean isEnabled() {
+        return vcEnabled;
+    }
+
+    public boolean isRunning() {
+        return running;
+    }
 
     public Map<String, VcRoom> getRooms() {
         return rooms;

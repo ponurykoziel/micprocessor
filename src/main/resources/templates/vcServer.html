@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: layout(title='VC Server', activePath='/ui/vc', content=~{::#page-content})}">
+<body>
+<div id="page-content">
+    <!-- ── Server status card ─────────────────────────────────── -->
+    <div class="grid grid-2" style="margin-bottom: 16px;">
+        <div class="card">
+            <div class="card-body">
+                <h2>Server</h2>
+                <div class="stat" id="vc-status">—</div>
+                <div class="muted small" id="vc-detail">Loading…</div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-body">
+                <h2>Config</h2>
+                <div class="muted small" id="vc-config">—</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Sessions ───────────────────────────────────────────── -->
+    <h2 class="section-title">Clients</h2>
+    <div class="card" style="margin-bottom: 16px;">
+        <div class="card-body">
+            <table class="table" style="width:100%;">
+                <thead>
+                    <tr>
+                        <th>Client ID</th>
+                        <th>Nickname</th>
+                        <th>Room</th>
+                        <th>Muted</th>
+                        <th>Last Heartbeat</th>
+                    </tr>
+                </thead>
+                <tbody id="vc-sessions">
+                    <tr><td colspan="5" class="muted">No clients connected</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ── Rooms ──────────────────────────────────────────────── -->
+    <h2 class="section-title">Rooms</h2>
+    <div class="card" style="margin-bottom: 16px;">
+        <div class="card-body">
+            <table class="table" style="width:100%;">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Name</th>
+                        <th>Participants</th>
+                    </tr>
+                </thead>
+                <tbody id="vc-rooms">
+                    <tr><td colspan="3" class="muted">No rooms</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ── Event log ──────────────────────────────────────────── -->
+    <h2 class="section-title">Event Log</h2>
+    <div class="card">
+        <div class="card-body">
+            <div id="vc-events" style="background:#0c1016; border-radius:8px; padding:10px 14px; max-height:40vh; overflow-y:auto; font-family:monospace; font-size:12px; line-height:1.6; color:#8899aa;">
+                <span class="muted">Loading…</span>
+            </div>
+        </div>
+    </div>
+
+<script>
+function esc(s) { return s ? s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : ''; }
+
+var lastEventCount = 0;
+
+function refresh() {
+    // Status
+    fetch('/api/vc/status').then(function(r) { return r.json(); }).then(function(d) {
+        var statusEl = document.getElementById('vc-status');
+        var detailEl = document.getElementById('vc-detail');
+        if (!d.enabled) {
+            statusEl.textContent = '⏻ Disabled';
+            statusEl.style.color = 'var(--muted)';
+            detailEl.textContent = 'Set micprocessor.vc.enabled=true to enable';
+        } else if (d.running) {
+            statusEl.textContent = '▶ Running';
+            statusEl.style.color = 'var(--success)';
+            detailEl.textContent = d.sessionCount + ' client(s), ' + d.roomCount + ' room(s)';
+        } else {
+            statusEl.textContent = '⏹ Stopped';
+            statusEl.style.color = 'var(--warning)';
+            detailEl.textContent = 'Server is enabled but not running';
+        }
+        var cfg = d.config || {};
+        document.getElementById('vc-config').innerHTML =
+            'Max clients: ' + cfg.maxClients + '<br>' +
+            'Max per room: ' + cfg.maxClientsPerRoom + '<br>' +
+            'Protocol version: ' + cfg.protocolVersion;
+    }).catch(function() {});
+
+    // Sessions
+    fetch('/api/vc/sessions').then(function(r) { return r.json(); }).then(function(sessions) {
+        var tbody = document.getElementById('vc-sessions');
+        if (!sessions || sessions.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="muted">No clients connected</td></tr>';
+            return;
+        }
+        var html = '';
+        sessions.forEach(function(s) {
+            html += '<tr>';
+            html += '<td><code>' + esc(s.clientId) + '</code></td>';
+            html += '<td>' + esc(s.nickname) + '</td>';
+            html += '<td>' + esc(s.room) + '</td>';
+            html += '<td>' + (s.muted ? '🔇 Muted' : '🔊 Live') + '</td>';
+            html += '<td>' + (s.lastHeartbeatSec != null ? s.lastHeartbeatSec.toFixed(1) + 's ago' : '—') + '</td>';
+            html += '</tr>';
+        });
+        tbody.innerHTML = html;
+    }).catch(function() {});
+
+    // Rooms
+    fetch('/api/vc/rooms').then(function(r) { return r.json(); }).then(function(rooms) {
+        var tbody = document.getElementById('vc-rooms');
+        if (!rooms || rooms.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="3" class="muted">No rooms</td></tr>';
+            return;
+        }
+        var html = '';
+        rooms.forEach(function(r) {
+            html += '<tr>';
+            html += '<td><code>' + esc(r.id) + '</code></td>';
+            html += '<td>' + esc(r.name) + '</td>';
+            html += '<td>' + r.participantCount + ' — ' + esc((r.participants || []).join(', ')) + '</td>';
+            html += '</tr>';
+        });
+        tbody.innerHTML = html;
+    }).catch(function() {});
+
+    // Events
+    fetch('/api/vc/events').then(function(r) { return r.json(); }).then(function(events) {
+        if (!events || events.length === lastEventCount) return;
+        lastEventCount = events.length;
+        var el = document.getElementById('vc-events');
+        el.innerHTML = '';
+        events.forEach(function(e) {
+            var line = document.createElement('div');
+            var t = e.time ? e.time.substring(11, 19) : '--:--:--';
+            var catColor = '#556677';
+            if (e.category === 'handshake') catColor = '#4ade80';
+            else if (e.category === 'room') catColor = '#60a5fa';
+            else if (e.category === 'connection') catColor = '#fbbf24';
+            else if (e.category === 'server') catColor = '#c084fc';
+            line.innerHTML = '<span style="color:#556677;">' + t + '</span>  ' +
+                '<span style="color:' + catColor + ';">[' + esc(e.category) + ']</span> ' +
+                '<span style="color:#8899aa;">' + esc(e.detail) + '</span>';
+            el.appendChild(line);
+        });
+        el.scrollTop = el.scrollHeight;
+    }).catch(function() {});
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    refresh();
+    setInterval(refresh, 2000);
+});
+</script>
+
+</div>
+</body>
+</html>

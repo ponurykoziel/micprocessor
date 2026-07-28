@@ -1,0 +1,84 @@
+package com.example.micprocessor.resource;
+
+import com.example.micprocessor.vc.server.VcClientSession;
+import com.example.micprocessor.vc.server.VcRoom;
+import com.example.micprocessor.vc.server.VcServer;
+import com.example.micprocessor.vc.server.VcServerConfig;
+
+import jakarta.annotation.security.RolesAllowed;
+import jakarta.inject.Inject;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+
+import java.util.*;
+
+@Path("/api/vc")
+@Produces(MediaType.APPLICATION_JSON)
+@RolesAllowed({"user", "admin"})
+public class VcServerResource {
+
+    @Inject
+    VcServer vcServer;
+
+    @Inject
+    VcServerConfig vcServerConfig;
+
+    @GET
+    @Path("/status")
+    public Response status() {
+        Map<String, Object> s = new LinkedHashMap<>();
+        s.put("enabled", vcServer.isEnabled());
+        s.put("running", vcServer.isRunning());
+        s.put("sessionCount", vcServer.getSessionCount());
+        s.put("roomCount", vcServer.getRoomCount());
+        s.put("config", Map.of(
+            "maxClients", vcServerConfig.getMaxClients(),
+            "maxClientsPerRoom", vcServerConfig.getMaxClientsPerRoom(),
+            "protocolVersion", vcServerConfig.getProtocolVersion()
+        ));
+        return Response.ok(s).build();
+    }
+
+    @GET
+    @Path("/sessions")
+    public Response sessions() {
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (VcClientSession session : vcServer.getSessions().values()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("clientId", session.getClientId());
+            m.put("nickname", session.getNickname());
+            VcRoom room = session.getCurrentRoom();
+            m.put("room", room != null ? room.getName() + " (" + room.getId() + ")" : "—");
+            m.put("muted", session.isMuted());
+            m.put("connected", session.isConnected());
+            long ageMs = System.currentTimeMillis() - session.getLastHeartbeat();
+            m.put("lastHeartbeatSec", ageMs / 1000.0);
+            list.add(m);
+        }
+        return Response.ok(list).build();
+    }
+
+    @GET
+    @Path("/rooms")
+    public Response rooms() {
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (VcRoom room : vcServer.getRooms().values()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", room.getId());
+            m.put("name", room.getName());
+            m.put("participantCount", room.getParticipantCount());
+            m.put("participants", List.of(room.getParticipantNames()));
+            list.add(m);
+        }
+        return Response.ok(list).build();
+    }
+
+    @GET
+    @Path("/events")
+    public Response events() {
+        return Response.ok(vcServer.getEvents()).build();
+    }
+}

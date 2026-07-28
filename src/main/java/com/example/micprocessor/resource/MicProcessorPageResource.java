@@ -82,6 +82,15 @@ public class MicProcessorPageResource {
         return Response.ok(templateEngine.process("log", ctx)).build();
     }
 
+    @GET
+    @Path("/ui/vc")
+    @Produces(MediaType.TEXT_HTML)
+    public Response vcServerPage() {
+        org.thymeleaf.context.Context ctx = new org.thymeleaf.context.Context();
+        ctx.setVariable("isAdmin", isAdmin());
+        return Response.ok(templateEngine.process("vcServer", ctx)).build();
+    }
+
     @POST
     @Path("/logout")
     @Produces(MediaType.TEXT_HTML)
