@@ -1,5 +1,6 @@
 package com.example.micprocessor.vc.transport;
 
+import com.example.micprocessor.vc.client.VcClientConfig;
 import com.example.micprocessor.vc.client.VcClientSetup;
 
 import jakarta.enterprise.context.ApplicationScoped;

@@ -18,7 +18,7 @@ Use a **composite pattern**: `EffectChain` implements `AudioEffect`, so chains c
 ## Consequences
 - `EffectChain` holds an ordered list of `Entry` objects, each with a unique auto-incrementing integer ID, a type tag string, and an `AudioEffect` instance
 - Chain manipulation is exposed via REST: `POST /api/audio/chain/add` (with `type`), `POST /api/audio/chain/remove` (with `id`), `POST /api/audio/chain/reorder` (with JSON array of IDs)
-- `EffectChain.createEffect(type)` is a factory switch over 15 effect types: gain, eq, distortion, compressor, limiter, delay, noisegate, phaser, reverb, chorus, bitcrusher, ringmod, phaseinvert, twincomp, pitchshift
+- `EffectChain.createEffect(type)` is a factory switch over registered effect types
 - Sample rate is propagated through the chain via `setSampleRate()` — effects that depend on timing/frequency (delay, phaser, chorus, reverb, filters) recompute coefficients when the rate changes
 - `TrimFilter` is a shared utility class providing one-pole low-cut (highpass) and high-cut (lowpass) filters. Each effect that wants trim filtering instantiates its own `TrimFilter` and runs the wet signal through it before the dry/wet blend
 - The chain processes `float[]` buffers in-place: each non-bypassed effect's `process()` is called in order

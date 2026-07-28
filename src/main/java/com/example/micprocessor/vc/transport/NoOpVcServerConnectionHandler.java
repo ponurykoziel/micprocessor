@@ -1,18 +1,20 @@
 package com.example.micprocessor.vc.transport;
 
-import jakarta.enterprise.context.ApplicationScoped;
-
 import org.jboss.logging.Logger;
 
 /**
  * Default no-op implementation of {@link VcServerConnectionHandler}.
  * <p>
- * Active when voice chat is disabled ({@code micprocessor.vc.enabled=false}).
- * When VC is enabled, the {@link com.example.micprocessor.vc.server.VcServer}
- * bean takes precedence as the implementation.
+ * Not a CDI bean — {@link com.example.micprocessor.vc.server.VcServer} is the
+ * sole CDI implementation of {@link VcServerConnectionHandler} and handles
+ * the disabled case internally (checks {@code micprocessor.vc.enabled} in
+ * {@code onConnect()} and closes the transport if VC is off).
+ * </p>
+ * <p>
+ * This class is retained as a simple default/fallback for non-CDI usage
+ * (e.g. tests, standalone embedding).
  * </p>
  */
-@ApplicationScoped
 public class NoOpVcServerConnectionHandler implements VcServerConnectionHandler {
 
     private static final Logger LOG = Logger.getLogger(NoOpVcServerConnectionHandler.class);

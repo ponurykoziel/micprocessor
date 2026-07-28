@@ -10,7 +10,7 @@ MicProcessor needs a user-facing UI for the dashboard, pipeline control, and log
 Use **Thymeleaf 3.1** with server-side rendering for page shells. Effect chain controls are rendered client-side via JavaScript to keep the server focused on audio processing.
 
 ## Consequences
-- 7 Thymeleaf HTML templates served from `MicProcessorPageResource`: `layout.html`, `dashboard.html`, `serverLive.html`, `log.html`, `login.html`, `login-failed.html`
+- Thymeleaf HTML templates served from `MicProcessorPageResource`
 - Form-based login with session cookies — no CSRF token gymnastics needed
 - Thymeleaf is a mature framework with abundant examples, making it the most LLM-friendly choice for code generation and maintenance
 - Template engine configured via `ThymeleafConfig` CDI producer, with `ClassLoaderTemplateResolver` loading from `/templates/`

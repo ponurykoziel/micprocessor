@@ -18,5 +18,5 @@ Effect chain configurations are persisted as **presets** via the `Preset` entity
 - Apply: `PresetResource.apply()` deserializes `chainJson`, calls `pipeline.loadChainSnapshot()`, then sets volume and mute
 - Old presets (null `chainJson`) are handled gracefully — they only set volume/mute, leaving the current chain intact
 - REST API unchanged: `POST /api/presets` (save), `POST /api/presets/{id}/apply` (load), `POST /api/presets/{id}/delete`
-- Presets use hex-8 IDs (ADR 5) for compact, human-readable references
+- Presets use string IDs for compact, human-readable references
 - The Pipeline UI provides save/load/apply controls in the effect chain toolbar

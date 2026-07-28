@@ -225,7 +225,7 @@ public class VcClient {
                     if (future != null) {
                         future.complete(ack);
                     }
-                    LOG.debugf("VC client: CONTROL_ACK 0x%02X success=%s", ack.controlCode(), ack.success());
+                    LOG.debug("VC client: CONTROL_ACK 0x" + String.format("%02X", ack.controlCode() & 0xFF) + " success=" + ack.success());
                 }
 
                 case VcFrame.TYPE_ERROR -> {
