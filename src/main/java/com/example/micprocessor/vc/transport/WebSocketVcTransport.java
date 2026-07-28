@@ -62,9 +62,9 @@ public class WebSocketVcTransport implements VcTransport {
         if (webSocket != null) {
             webSocket.sendClose(WebSocket.NORMAL_CLOSURE, "client disconnect");
         }
-        if (httpClient != null) {
-            httpClient.close();
-        }
+        // HttpClient in Java 17 has no close() method — it becomes closeable in Java 21.
+        // The client's resources (thread pool) will be cleaned up by GC.
+        httpClient = null;
         LOG.info("VC client disconnected");
     }
 

@@ -24,6 +24,11 @@ public final class AudioFormatSpec {
         return new AudioFormatSpec(44100f, 16, 1, true, false);
     }
 
+    /** Voice chat protocol default — 48 kHz mono. */
+    public static AudioFormatSpec vcQuality() {
+        return new AudioFormatSpec(48000f, 16, 1, true, false);
+    }
+
     public float sampleRate()  { return sampleRate; }
     public int bitDepth()      { return bitDepth; }
     public int channels()      { return channels; }
