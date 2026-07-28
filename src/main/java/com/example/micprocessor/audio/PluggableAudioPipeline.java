@@ -1,8 +1,5 @@
 package com.example.micprocessor.audio;
 
-import com.example.micprocessor.vc.client.VcClient;
-import com.example.micprocessor.vc.client.VcClientSetup;
-import com.example.micprocessor.vc.transport.VcTransport;
 import com.example.micprocessor.websocket.WebAudioSessionRegistry;
 import org.jboss.logging.Logger;
 
@@ -26,7 +23,6 @@ public class PluggableAudioPipeline implements AudioPipeline {
     private static final Logger LOG = Logger.getLogger(PluggableAudioPipeline.class);
     private static final int BUFFER_FRAMES = 1024;
     private static final String WEB_DEVICE_NAME = "Web (browser)";
-    static final String VC_DEVICE_NAME = "Voice Chat";
 
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean muted = new AtomicBoolean(false);
@@ -46,39 +42,20 @@ public class PluggableAudioPipeline implements AudioPipeline {
 
     private final WebAudioSessionRegistry webRegistry;
 
-    // VC integration
-    private final VcTransport vcTransport;
-    private final VcClientSetup vcClientSetup;
-    private VcClient sharedVcClient;
-
     // ── Constructors ───────────────────────────────────────────────
 
     public PluggableAudioPipeline() {
         this.webRegistry = null;
-        this.vcTransport = null;
-        this.vcClientSetup = null;
     }
 
     public PluggableAudioPipeline(AudioSource source, AudioSink sink) {
         this.source = source;
         this.sink = sink;
         this.webRegistry = null;
-        this.vcTransport = null;
-        this.vcClientSetup = null;
     }
 
     public PluggableAudioPipeline(WebAudioSessionRegistry webRegistry) {
         this.webRegistry = webRegistry;
-        this.vcTransport = null;
-        this.vcClientSetup = null;
-    }
-
-    public PluggableAudioPipeline(WebAudioSessionRegistry webRegistry,
-                                  VcTransport vcTransport,
-                                  VcClientSetup vcClientSetup) {
-        this.webRegistry = webRegistry;
-        this.vcTransport = vcTransport;
-        this.vcClientSetup = vcClientSetup;
     }
 
     // ── Setters for late binding ───────────────────────────────────
@@ -94,7 +71,6 @@ public class PluggableAudioPipeline implements AudioPipeline {
     public List<Map<String, String>> listInputDevices() {
         List<Map<String, String>> devices = JvmDeviceLister.listInputs();
         appendWebDevice(devices, "input");
-        appendVcDevice(devices, "input");
         return devices;
     }
 
@@ -102,7 +78,6 @@ public class PluggableAudioPipeline implements AudioPipeline {
     public List<Map<String, String>> listOutputDevices() {
         List<Map<String, String>> devices = JvmDeviceLister.listOutputs();
         appendWebDevice(devices, "output");
-        appendVcDevice(devices, "output");
         return devices;
     }
 
@@ -114,14 +89,6 @@ public class PluggableAudioPipeline implements AudioPipeline {
         devices.add(web);
     }
 
-    private static void appendVcDevice(List<Map<String, String>> devices, String kind) {
-        Map<String, String> vc = new LinkedHashMap<>();
-        vc.put("name", VC_DEVICE_NAME);
-        vc.put("description", "Voice chat " + kind + " via VC protocol (48 kHz)");
-        vc.put("vendor", "MicProcessor Voice Chat");
-        devices.add(vc);
-    }
-
     // ── Lifecycle ──────────────────────────────────────────────────
 
     @Override
@@ -129,24 +96,12 @@ public class PluggableAudioPipeline implements AudioPipeline {
         if (running.get()) return;
 
         try {
-            boolean vcInput = VC_DEVICE_NAME.equals(inputName);
-            boolean vcOutput = VC_DEVICE_NAME.equals(outputName);
-            boolean useVc = vcInput || vcOutput;
-
-            // VC protocol is 48 kHz; otherwise CD quality (44.1 kHz)
-            AudioFormatSpec fmt = useVc ? AudioFormatSpec.vcQuality() : AudioFormatSpec.cdQuality();
+            AudioFormatSpec fmt = AudioFormatSpec.cdQuality();
             activeFormat = fmt;
 
-            // Lazily create shared VcClient if VC is selected
-            if (useVc && sharedVcClient == null && vcTransport != null && vcClientSetup != null) {
-                sharedVcClient = new VcClient(vcTransport, vcClientSetup);
-            }
-
-            // Resolve source: VC, Web, or JVM
+            // Resolve source: Web or JVM
             if (source == null) {
-                if (vcInput && sharedVcClient != null) {
-                    source = new VcClientSource(sharedVcClient);
-                } else if (WEB_DEVICE_NAME.equals(inputName) && webRegistry != null) {
+                if (WEB_DEVICE_NAME.equals(inputName) && webRegistry != null) {
                     source = new WebAudioSource(webRegistry);
                 } else {
                     source = new JvmAudioSource(inputName);
@@ -155,11 +110,9 @@ public class PluggableAudioPipeline implements AudioPipeline {
             source.open(fmt);
             source.start();
 
-            // Resolve sink: VC, Web, or JVM
+            // Resolve sink: Web or JVM
             if (sink == null) {
-                if (vcOutput && sharedVcClient != null) {
-                    sink = new VcClientSink(sharedVcClient);
-                } else if (WEB_DEVICE_NAME.equals(outputName) && webRegistry != null) {
+                if (WEB_DEVICE_NAME.equals(outputName) && webRegistry != null) {
                     sink = new WebAudioSink(webRegistry);
                 } else {
                     sink = new JvmAudioSink(outputName);
@@ -194,24 +147,10 @@ public class PluggableAudioPipeline implements AudioPipeline {
         }
         if (source != null) { source.stop(); source.close(); source = null; }
         if (sink != null) { sink.stop(); sink.close(); sink = null; }
-        // VcClient is shared between source and sink; both close() calls disconnect,
-        // which is safe (second disconnect is a no-op). Clear the reference.
-        sharedVcClient = null;
         activeFormat = null;
         inputMeter.reset();
         outputMeter.reset();
         LOG.info("Pipeline stopped");
-    }
-
-    // ── Voice chat accessors ───────────────────────────────────────
-
-    /**
-     * Get the shared {@link VcClient} if one has been created.
-     *
-     * @return the VcClient, or null if VC is not active
-     */
-    public VcClient getVcClient() {
-        return sharedVcClient;
     }
 
     @Override

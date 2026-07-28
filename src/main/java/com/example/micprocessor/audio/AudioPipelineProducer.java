@@ -1,8 +1,5 @@
 package com.example.micprocessor.audio;
 
-import com.example.micprocessor.vc.client.VcClientConfig;
-import com.example.micprocessor.vc.client.VcClientSetup;
-import com.example.micprocessor.vc.transport.VcTransport;
 import com.example.micprocessor.websocket.WebAudioSessionRegistry;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
@@ -37,12 +34,6 @@ public class AudioPipelineProducer {
     @Inject
     WebAudioSessionRegistry webRegistry;
 
-    @Inject
-    VcTransport vcTransport;
-
-    @Inject
-    VcClientConfig vcClientConfig;
-
     private volatile AudioPipeline instance;
 
     @Produces
@@ -55,11 +46,7 @@ public class AudioPipelineProducer {
                 if (p == null) {
                     if (audioEnabled) {
                         LOG.info("Audio enabled — creating PluggableAudioPipeline (no hardware touched yet)");
-                        VcClientSetup vcSetup = new VcClientSetup(
-                                vcClientConfig.getServerHost(),
-                                vcClientConfig.getProtocolVersion(),
-                                vcClientConfig.getNickname());
-                        p = new PluggableAudioPipeline(webRegistry, vcTransport, vcSetup);
+                        p = new PluggableAudioPipeline(webRegistry);
                     } else {
                         LOG.info("Audio disabled — creating MockAudioPipeline");
                         p = new MockAudioPipeline();

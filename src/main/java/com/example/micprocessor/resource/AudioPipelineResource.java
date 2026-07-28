@@ -3,7 +3,6 @@ package com.example.micprocessor.resource;
 import com.example.micprocessor.audio.*;
 import com.example.micprocessor.domain.Preset;
 import com.example.micprocessor.service.LogService;
-import com.example.micprocessor.vc.client.VcClient;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.security.RolesAllowed;
@@ -14,7 +13,6 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import java.util.*;
-import java.util.concurrent.TimeUnit;
 
 @Path("/api/audio")
 @Produces(MediaType.APPLICATION_JSON)
@@ -213,7 +211,9 @@ public class AudioPipelineResource {
                                    @FormParam("semitones") Double semitones,
                                    @FormParam("cents") Double cents,
                                    @FormParam("windowMs") Double windowMs,
-                                   @FormParam("overlap") Double overlap) {
+                                   @FormParam("overlap") Double overlap,
+                                   // VC effect params
+                                   @FormParam("connected") Double connected) {
         if (gainDb != null) pipeline.setEffectParam(effectId, "gainDb", gainDb);
         if (drive != null) pipeline.setEffectParam(effectId, "drive", drive);
         if (tone != null) pipeline.setEffectParam(effectId, "tone", tone);
@@ -274,6 +274,7 @@ public class AudioPipelineResource {
         if (cents != null) pipeline.setEffectParam(effectId, "cents", cents);
         if (windowMs != null) pipeline.setEffectParam(effectId, "windowMs", windowMs);
         if (overlap != null) pipeline.setEffectParam(effectId, "overlap", overlap);
+        if (connected != null) pipeline.setEffectParam(effectId, "connected", connected);
         return Response.ok(Map.of("status", "ok")).build();
     }
 
@@ -397,109 +398,6 @@ public class AudioPipelineResource {
             }
         }
         return false;
-    }
-
-    // ── Voice chat room control ─────────────────────────────────────
-
-    @POST
-    @Path("/vc/join-room")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
-    public Response vcJoinRoom(@FormParam("roomId") String roomId) {
-        VcClient vc = getVcClient();
-        if (vc == null) {
-            return Response.status(400).entity(Map.of("error", "Voice chat not active")).build();
-        }
-        try {
-            var ack = vc.joinRoom(roomId).get(5, TimeUnit.SECONDS);
-            return Response.ok(Map.of("success", ack.success(), "message", ack.jsonBody())).build();
-        } catch (Exception e) {
-            return Response.status(500).entity(Map.of("error", "Join room failed: " + e.getMessage())).build();
-        }
-    }
-
-    @POST
-    @Path("/vc/leave-room")
-    public Response vcLeaveRoom() {
-        VcClient vc = getVcClient();
-        if (vc == null) {
-            return Response.status(400).entity(Map.of("error", "Voice chat not active")).build();
-        }
-        try {
-            var ack = vc.leaveRoom().get(5, TimeUnit.SECONDS);
-            return Response.ok(Map.of("success", ack.success(), "message", ack.jsonBody())).build();
-        } catch (Exception e) {
-            return Response.status(500).entity(Map.of("error", "Leave room failed: " + e.getMessage())).build();
-        }
-    }
-
-    @POST
-    @Path("/vc/mute")
-    public Response vcMute() {
-        VcClient vc = getVcClient();
-        if (vc == null) {
-            return Response.status(400).entity(Map.of("error", "Voice chat not active")).build();
-        }
-        try {
-            var ack = vc.mute().get(5, TimeUnit.SECONDS);
-            return Response.ok(Map.of("success", ack.success())).build();
-        } catch (Exception e) {
-            return Response.status(500).entity(Map.of("error", "Mute failed: " + e.getMessage())).build();
-        }
-    }
-
-    @POST
-    @Path("/vc/unmute")
-    public Response vcUnmute() {
-        VcClient vc = getVcClient();
-        if (vc == null) {
-            return Response.status(400).entity(Map.of("error", "Voice chat not active")).build();
-        }
-        try {
-            var ack = vc.unmute().get(5, TimeUnit.SECONDS);
-            return Response.ok(Map.of("success", ack.success())).build();
-        } catch (Exception e) {
-            return Response.status(500).entity(Map.of("error", "Unmute failed: " + e.getMessage())).build();
-        }
-    }
-
-    @GET
-    @Path("/vc/rooms")
-    public Response vcListRooms() {
-        VcClient vc = getVcClient();
-        if (vc == null) {
-            return Response.ok(Map.of("rooms", List.of(), "active", false)).build();
-        }
-        try {
-            var ack = vc.listRooms().get(5, TimeUnit.SECONDS);
-            return Response.ok(Map.of("rooms", ack.jsonBody(), "active", true)).build();
-        } catch (Exception e) {
-            return Response.status(500).entity(Map.of("error", "List rooms failed: " + e.getMessage())).build();
-        }
-    }
-
-    @GET
-    @Path("/vc/status")
-    public Response vcStatus() {
-        VcClient vc = getVcClient();
-        if (vc == null) {
-            return Response.ok(Map.of("active", false)).build();
-        }
-        Map<String, Object> status = new LinkedHashMap<>();
-        status.put("active", true);
-        status.put("connected", vc.isConnected());
-        status.put("handshaked", vc.isHandshaked());
-        status.put("clientId", vc.getClientId());
-        return Response.ok(status).build();
-    }
-
-    /**
-     * Get the VcClient from the pipeline if it's a PluggableAudioPipeline with VC active.
-     */
-    private VcClient getVcClient() {
-        if (pipeline instanceof PluggableAudioPipeline p) {
-            return p.getVcClient();
-        }
-        return null;
     }
 
     @GET

@@ -22,6 +22,9 @@ public class VcClientConfig {
     @ConfigProperty(name = "micprocessor.vc.client.nickname", defaultValue = "anonymous")
     String nickname;
 
+    @ConfigProperty(name = "micprocessor.vc.client.default-room", defaultValue = "")
+    String defaultRoom;
+
     public String getServerHost() {
         return serverHost;
     }
@@ -32,5 +35,9 @@ public class VcClientConfig {
 
     public String getNickname() {
         return nickname;
+    }
+
+    public String getDefaultRoom() {
+        return defaultRoom;
     }
 }

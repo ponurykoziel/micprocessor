@@ -27,6 +27,7 @@
                         <option value="twincomp">Twin Compressor</option>
                         <option value="pitchshift">Pitch Shifter</option>
                         <option value="chain">Chain</option>
+                        <option value="vc">Voice Chat</option>
                     </select>
                     <button id="btn-add-effect" class="btn btn-primary">+ Add</button>
                 </div>
@@ -47,16 +48,7 @@
                     <button id="btn-web-speaker" class="btn-small btn-primary" onclick="startWebAudio('output')" title="Enable browser audio output">🔊 Enable Output</button>
                     <button id="btn-web-both" class="btn-small btn-primary" onclick="startWebAudio('both')" title="Browser mic + output">🔗 Both</button>
                 </div>
-                <!-- Voice chat controls -->
-                <div style="display:flex;gap:6px;align-items:center;border-left:1px solid #444;padding-left:10px;">
-                    <span class="muted small" style="font-size:11px;">VC:</span>
-                    <input type="text" id="vc-room-id" placeholder="Room ID" style="width:100px;font-size:12px;">
-                    <button id="btn-vc-join" class="btn-small btn-primary" onclick="vcJoinRoom()" title="Join voice chat room">Join</button>
-                    <button id="btn-vc-leave" class="btn-small btn-warning" onclick="vcLeaveRoom()" title="Leave current room">Leave</button>
-                    <button id="btn-vc-mute" class="btn-small btn-warning" onclick="vcToggleMute()" title="Mute/unmute">🔇 Mute</button>
-                    <button id="btn-vc-rooms" class="btn-small btn-primary" onclick="vcListRooms()" title="List available rooms">Rooms</button>
-                    <span id="vc-status" class="muted small" style="font-size:11px;"></span>
-                </div>
+
             </div>
         </div>
     </div>
@@ -372,6 +364,14 @@ function renderEffectControls(e) {
             html += '</select>';
             html += '</div>';
             break;
+        case 'vc':
+            var vcConnected = (p.connected === 1);
+            html += '<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">';
+            html += '<button class="btn-small ' + (vcConnected ? 'btn-good' : 'btn-warning') + ' vc-connect-btn" onclick="toggleConnected(' + e.id + ')" data-connected="' + (vcConnected ? '1' : '0') + '">' + (vcConnected ? '🔌 Connected' : '🔌 Disconnected') + '</button>';
+            html += '<span class="muted small" style="font-size:11px;">ID: <span id="vc-client-id-' + e.id + '">' + (p.clientId || '—') + '</span></span>';
+            html += '<span class="muted small" style="font-size:11px;">Ping: <span id="vc-ping-' + e.id + '">' + (p.pingMs >= 0 ? p.pingMs + 'ms' : '—') + '</span></span>';
+            html += '</div>';
+            break;
     }
     return html;
 }
@@ -474,6 +474,25 @@ function toggleBypass(id) {
             btn.className = 'btn-small ' + (newBypass ? 'btn-good' : 'btn-warning') + ' effect-bypass';
         }
     }).catch(function(){});
+}
+
+function toggleConnected(id) {
+    var tile = document.querySelector('.effect-tile[data-effect-id="' + id + '"]');
+    if (!tile) return;
+    var btn = tile.querySelector('.vc-connect-btn');
+    if (!btn) return;
+    var currentlyConnected = btn.getAttribute('data-connected') === '1';
+    var newConnected = !currentlyConnected;
+    post('/api/audio/effects/' + id, { connected: newConnected ? 1 : 0 }).then(function() {
+        btn.setAttribute('data-connected', newConnected ? '1' : '0');
+        btn.textContent = newConnected ? '🔌 Connected' : '🔌 Disconnected';
+        btn.className = 'btn-small ' + (newConnected ? 'btn-good' : 'btn-warning') + ' vc-connect-btn';
+        log('VC: ' + (newConnected ? 'connected' : 'disconnected'), newConnected ? '#4ade80' : '#fbbf24');
+        // Refresh chain to get updated clientId/ping
+        setTimeout(refreshChain, 500);
+    }).catch(function(err) {
+        log('VC: toggle failed — ' + err.message, '#f87171');
+    });
 }
 
 function toggleTrim(id) {
@@ -822,87 +841,6 @@ function updateWebAudioButtons() {
         }
     }
 }
-
-// ── Voice chat room control ─────────────────────────────────
-
-var vcMuted = false;
-
-function vcJoinRoom() {
-    var roomId = document.getElementById('vc-room-id').value.trim();
-    if (!roomId) { log('Enter a room ID', '#fbbf24'); return; }
-    post('/api/audio/vc/join-room', { roomId: roomId }).then(function(d) {
-        if (d.success) {
-            log('VC: joined room ' + roomId, '#4ade80');
-            document.getElementById('vc-status').textContent = 'In room: ' + roomId;
-        } else {
-            log('VC: join failed — ' + (d.message || 'unknown'), '#f87171');
-        }
-    }).catch(function(err) {
-        log('VC: join failed — ' + err.message, '#f87171');
-    });
-}
-
-function vcLeaveRoom() {
-    post('/api/audio/vc/leave-room', {}).then(function(d) {
-        if (d.success) {
-            log('VC: left room', '#fbbf24');
-            document.getElementById('vc-status').textContent = 'Not in a room';
-        } else {
-            log('VC: leave failed — ' + (d.message || 'unknown'), '#f87171');
-        }
-    }).catch(function(err) {
-        log('VC: leave failed — ' + err.message, '#f87171');
-    });
-}
-
-function vcToggleMute() {
-    if (vcMuted) {
-        post('/api/audio/vc/unmute', {}).then(function(d) {
-            if (d.success) {
-                vcMuted = false;
-                var btn = document.getElementById('btn-vc-mute');
-                btn.textContent = '🔇 Mute';
-                btn.className = 'btn-small btn-warning';
-                log('VC: unmuted', '#4ade80');
-            }
-        }).catch(function(err) {
-            log('VC: unmute failed — ' + err.message, '#f87171');
-        });
-    } else {
-        post('/api/audio/vc/mute', {}).then(function(d) {
-            if (d.success) {
-                vcMuted = true;
-                var btn = document.getElementById('btn-vc-mute');
-                btn.textContent = '🔊 Unmute';
-                btn.className = 'btn-small btn-danger';
-                log('VC: muted', '#fbbf24');
-            }
-        }).catch(function(err) {
-            log('VC: mute failed — ' + err.message, '#f87171');
-        });
-    }
-}
-
-function vcListRooms() {
-    fetch('/api/audio/vc/rooms').then(function(r) { return r.json(); }).then(function(d) {
-        if (!d.active) {
-            log('VC: not active (start pipeline with Voice Chat device)', '#fbbf24');
-            return;
-        }
-        log('VC rooms: ' + (d.rooms || 'none'), '#4ade80');
-    }).catch(function(err) {
-        log('VC: list rooms failed — ' + err.message, '#f87171');
-    });
-}
-
-// Check VC status on page load
-fetch('/api/audio/vc/status').then(function(r) { return r.json(); }).then(function(d) {
-    if (d.active) {
-        document.getElementById('vc-status').textContent = 'Connected' + (d.clientId ? ' (' + d.clientId + ')' : '');
-    } else {
-        document.getElementById('vc-status').textContent = 'Inactive';
-    }
-}).catch(function() {});
 
 log('Page ready.', '#fbbf24');
 </script>
