@@ -1,0 +1,179 @@
+package com.example.micprocessor.vc.server;
+
+import com.example.micprocessor.vc.protocol.VcFrame;
+
+import org.jboss.logging.Logger;
+
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Server-side voice chat room state with mix-minus broadcast.
+ * <p>
+ * Each room holds a set of {@link VcClientSession} participants and performs
+ * tick-based mixing using triple buffering:
+ * </p>
+ * <ol>
+ *   <li>Swap Buffer 1 → Buffer 2 for all participants, reset Buffer 1</li>
+ *   <li>Sum all participants' Buffer 2 frames (skip null/muted)</li>
+ *   <li>For each participant, compute mix-minus (sum minus own frame)</li>
+ *   <li>Hard clip to [-1.0, 1.0]</li>
+ *   <li>Write to Buffer 3 and send individual mix as AUDIO frame</li>
+ *   <li>Increment send sequence numbers</li>
+ * </ol>
+ */
+public class VcRoom {
+
+    private static final Logger LOG = Logger.getLogger(VcRoom.class);
+
+    private final String id;
+    private final String name;
+    private final Set<VcClientSession> participants = ConcurrentHashMap.newKeySet();
+    private final int frameSize;
+
+    /**
+     * @param id        unique room ID
+     * @param name      human-readable room name
+     * @param frameSize samples per frame (480 for protocol v1)
+     */
+    public VcRoom(String id, String name, int frameSize) {
+        this.id = id;
+        this.name = name;
+        this.frameSize = frameSize;
+    }
+
+    // ── Participant management ─────────────────────────────────────
+
+    /**
+     * Add a participant to this room.
+     *
+     * @param session the client session to add
+     */
+    public void addParticipant(VcClientSession session) {
+        participants.add(session);
+        LOG.infof("VC: %s joined room '%s' (%d participants)",
+                session.getNickname(), name, participants.size());
+    }
+
+    /**
+     * Remove a participant from this room.
+     *
+     * @param session the client session to remove
+     */
+    public void removeParticipant(VcClientSession session) {
+        participants.remove(session);
+        LOG.infof("VC: %s left room '%s' (%d participants)",
+                session.getNickname(), name, participants.size());
+    }
+
+    /**
+     * @return set of participant sessions
+     */
+    public Set<VcClientSession> getParticipants() {
+        return participants;
+    }
+
+    /**
+     * @return array of participant nicknames
+     */
+    public String[] getParticipantNames() {
+        return participants.stream()
+                .map(VcClientSession::getNickname)
+                .toArray(String[]::new);
+    }
+
+    /**
+     * @return number of participants
+     */
+    public int getParticipantCount() {
+        return participants.size();
+    }
+
+    // ── Mix-minus broadcast ────────────────────────────────────────
+
+    /**
+     * Perform one tick of mix-minus mixing and broadcast.
+     * <p>
+     * This is called by the tick scheduler every 10 ms.
+     * </p>
+     */
+    public void mixAndBroadcast() {
+        if (participants.isEmpty()) {
+            return;
+        }
+
+        // 1. Swap Buffer 1 → Buffer 2 for all participants, reset Buffer 1
+        for (VcClientSession p : participants) {
+            p.swapToProcessing();
+        }
+
+        // 2. Sum all participants' Buffer 2 frames (skip null/muted)
+        float[] mixSum = new float[frameSize];
+        int activeCount = 0;
+
+        for (VcClientSession p : participants) {
+            if (p.isMuted()) {
+                continue;
+            }
+            float[] frame = p.getProcessingFrame();
+            if (frame != null) {
+                for (int i = 0; i < frameSize; i++) {
+                    mixSum[i] += frame[i];
+                }
+                activeCount++;
+            }
+        }
+
+        // 3. For each participant, compute mix-minus (sum minus own frame)
+        // 4. Hard clip to [-1.0, 1.0]
+        // 5. Write to Buffer 3 and send
+        for (VcClientSession p : participants) {
+            float[] mixMinus = new float[frameSize];
+
+            if (activeCount > 0) {
+                // Start with the full mix sum
+                System.arraycopy(mixSum, 0, mixMinus, 0, frameSize);
+
+                // Subtract this participant's own frame (if not muted and present)
+                if (!p.isMuted()) {
+                    float[] ownFrame = p.getProcessingFrame();
+                    if (ownFrame != null) {
+                        for (int i = 0; i < frameSize; i++) {
+                            mixMinus[i] -= ownFrame[i];
+                        }
+                    }
+                }
+            }
+
+            // Hard clip
+            for (int i = 0; i < frameSize; i++) {
+                if (mixMinus[i] > 1.0f) mixMinus[i] = 1.0f;
+                else if (mixMinus[i] < -1.0f) mixMinus[i] = -1.0f;
+            }
+
+            // 6. Send individual mix from Buffer 3
+            try {
+                p.sendOutput(mixMinus);
+            } catch (Exception e) {
+                // Backpressure detection — detect and log for now
+                LOG.warnf("VC: send failure to %s in room '%s': %s",
+                        p.getNickname(), name, e.getMessage());
+            }
+        }
+    }
+
+    // ── Identity ───────────────────────────────────────────────────
+
+    public String getId() {
+        return id;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    @Override
+    public String toString() {
+        return "VcRoom{id='" + id + "', name='" + name + "', participants=" + participants.size() + "}";
+    }
+}

@@ -6,28 +6,23 @@ package com.example.micprocessor.vc.server;
  * This is a simple POJO domain object. It can be serialized to JSON for
  * API responses and UI forms.
  * </p>
+ * <p>
+ * No port field — WebSocket runs on the main Quarkus HTTP port.
+ * </p>
  */
 public class VcServerSetup {
 
-    private int port;
     private int maxClients;
+    private int maxClientsPerRoom;
     private int protocolVersion;
 
     public VcServerSetup() {
     }
 
-    public VcServerSetup(int port, int maxClients, int protocolVersion) {
-        this.port = port;
+    public VcServerSetup(int maxClients, int maxClientsPerRoom, int protocolVersion) {
         this.maxClients = maxClients;
+        this.maxClientsPerRoom = maxClientsPerRoom;
         this.protocolVersion = protocolVersion;
-    }
-
-    public int getPort() {
-        return port;
-    }
-
-    public void setPort(int port) {
-        this.port = port;
     }
 
     public int getMaxClients() {
@@ -36,6 +31,14 @@ public class VcServerSetup {
 
     public void setMaxClients(int maxClients) {
         this.maxClients = maxClients;
+    }
+
+    public int getMaxClientsPerRoom() {
+        return maxClientsPerRoom;
+    }
+
+    public void setMaxClientsPerRoom(int maxClientsPerRoom) {
+        this.maxClientsPerRoom = maxClientsPerRoom;
     }
 
     public int getProtocolVersion() {
@@ -48,7 +51,8 @@ public class VcServerSetup {
 
     @Override
     public String toString() {
-        return "VcServerSetup{port=" + port + ", maxClients=" + maxClients
+        return "VcServerSetup{maxClients=" + maxClients
+                + ", maxClientsPerRoom=" + maxClientsPerRoom
                 + ", protocolVersion=" + protocolVersion + "}";
     }
 }
