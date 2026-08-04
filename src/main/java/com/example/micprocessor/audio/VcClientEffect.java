@@ -51,6 +51,18 @@ public class VcClientEffect implements AudioEffect {
     private float mix = 100f; // 0–100, wet = remote, dry = local
     private boolean bypass;
 
+    // ── Per-instance connection settings (defaults from config) ─────
+    private String serverHost;
+    private int serverPort;
+    private String nickname;
+    private String defaultRoom;
+
+    // ── Metering ────────────────────────────────────────────────────
+    private final MeterEngine inMeter = new MeterEngine();
+    private final MeterEngine outMeter = new MeterEngine();
+    private int meterSampleCount = 0;
+    private int meterSnapshotEvery = 22050; // ~500ms at 44.1kHz
+
     private Thread pingThread;
     private volatile boolean pingRunning = false;
 
@@ -62,6 +74,8 @@ public class VcClientEffect implements AudioEffect {
         if (!connected || vcClient == null) return;
 
         // 1. Send: copy samples into sendAccum, chunking into 480-sample frames
+        // Feed outgoing meter before chunking
+        outMeter.feed(samples, count);
         for (int i = 0; i < count; i++) {
             sendAccum[sendAccumPos++] = samples[i];
             if (sendAccumPos == VcFrame.FRAME_SAMPLES) {
@@ -70,9 +84,14 @@ public class VcClientEffect implements AudioEffect {
             }
         }
 
-        // 2. Receive: pull available remote audio from jitter buffer
-        float[] remoteFrame = vcClient.receiveAudio();
-        if (remoteFrame != null && remoteFrame.length > 0) {
+        // 2. Receive: drain ALL available remote audio from jitter buffer
+        float[] remoteFrame;
+        while ((remoteFrame = vcClient.receiveAudio()) != null && remoteFrame.length > 0) {
+            boolean allSilent = true;
+            for (float v : remoteFrame) { if (v != 0f) { allSilent = false; break; } }
+            if (allSilent) break; // jitter buffer returned silence → empty
+            // Feed incoming meter
+            inMeter.feed(remoteFrame, remoteFrame.length);
             synchronized (remoteBuffer) {
                 for (float v : remoteFrame) {
                     remoteBuffer[remoteWritePos] = v;
@@ -83,6 +102,14 @@ public class VcClientEffect implements AudioEffect {
                     }
                 }
             }
+        }
+
+        // Meter snapshot every ~500ms
+        meterSampleCount += count;
+        if (meterSampleCount >= meterSnapshotEvery) {
+            inMeter.snapshot();
+            outMeter.snapshot();
+            meterSampleCount = 0;
         }
 
         // 3. Blend: output = dry * (1 - mix) + remote * mix
@@ -121,11 +148,40 @@ public class VcClientEffect implements AudioEffect {
     }
 
     @Override
+    public void setSetting(String key, String value) {
+        switch (key) {
+            case "serverHost" -> serverHost = value;
+            case "serverPort" -> serverPort = Integer.parseInt(value);
+            case "nickname" -> nickname = value;
+            case "defaultRoom" -> defaultRoom = value;
+        }
+    }
+
+    @Override
+    public Map<String, String> getSettings() {
+        ensureDefaults();
+        Map<String, String> s = new LinkedHashMap<>();
+        s.put("serverHost", serverHost);
+        s.put("serverPort", String.valueOf(serverPort));
+        s.put("nickname", nickname);
+        s.put("defaultRoom", defaultRoom != null ? defaultRoom : "");
+        return s;
+    }
+
+    @Override
     public double getParam(String key) {
         return switch (key) {
             case "connected" -> connected ? 1 : 0;
             case "mix" -> mix;
             case "pingMs" -> lastPingMs;
+            case "inPeakDb" -> {
+                Double v = inMeter.getPeakDb();
+                yield v != null ? v : Double.NEGATIVE_INFINITY;
+            }
+            case "outPeakDb" -> {
+                Double v = outMeter.getPeakDb();
+                yield v != null ? v : Double.NEGATIVE_INFINITY;
+            }
             default -> 0;
         };
     }
@@ -148,6 +204,10 @@ public class VcClientEffect implements AudioEffect {
         m.put("connected", connected ? 1.0 : 0.0);
         m.put("mix", (double) mix);
         m.put("pingMs", (double) lastPingMs);
+        Double inPeak = inMeter.getPeakDb();
+        m.put("inPeakDb", inPeak != null ? inPeak : Double.NEGATIVE_INFINITY);
+        Double outPeak = outMeter.getPeakDb();
+        m.put("outPeakDb", outPeak != null ? outPeak : Double.NEGATIVE_INFINITY);
         return m;
     }
 
@@ -163,18 +223,28 @@ public class VcClientEffect implements AudioEffect {
     // ── Connection management ───────────────────────────────────────
 
     /**
-     * Connect to the VC server using config values from
-     * {@code micprocessor.vc.client.*} properties.
+     * Ensure per-instance settings are populated from config defaults
+     * on first use. Safe to call multiple times.
+     */
+    private void ensureDefaults() {
+        if (serverHost != null) return;
+        Config config = ConfigProvider.getConfig();
+        serverHost = config.getValue("micprocessor.vc.client.server-host", String.class);
+        serverPort = config.getValue("micprocessor.vc.client.server-port", Integer.class);
+        nickname = config.getValue("micprocessor.vc.client.nickname", String.class);
+        defaultRoom = config.getOptionalValue("micprocessor.vc.client.default-room", String.class).orElse("general");
+    }
+
+    /**
+     * Connect to the VC server using per-instance settings
+     * (with defaults from {@code micprocessor.vc.client.*} properties).
      */
     public void connect() {
         try {
-            Config config = ConfigProvider.getConfig();
+            ensureDefaults();
 
-            String serverHost = config.getValue("micprocessor.vc.client.server-host", String.class);
-            int serverPort = config.getValue("micprocessor.vc.client.server-port", Integer.class);
-            int protocolVersion = config.getValue("micprocessor.vc.client.protocol-version", Integer.class);
-            String nickname = config.getValue("micprocessor.vc.client.nickname", String.class);
-            String defaultRoom = config.getOptionalValue("micprocessor.vc.client.default-room", String.class).orElse("");
+            int protocolVersion = ConfigProvider.getConfig()
+                    .getValue("micprocessor.vc.client.protocol-version", Integer.class);
 
             transport = new WebSocketVcTransport(serverHost, serverPort);
             VcClientSetup setup = new VcClientSetup(serverHost, protocolVersion, nickname);
@@ -184,12 +254,20 @@ public class VcClientEffect implements AudioEffect {
             connected = true;
             clientId = vcClient.getClientId();
 
-            LOG.infof("VcClientEffect: connected — clientId=%s", clientId);
+            LOG.infof("VcClientEffect: connected — clientId=%s, host=%s:%d", clientId, serverHost, serverPort);
 
-            // Auto-join default room if configured
+            // Auto-join default room if configured (wait for ACK)
             if (defaultRoom != null && !defaultRoom.isBlank()) {
-                vcClient.joinRoom(defaultRoom);
-                LOG.infof("VcClientEffect: auto-joined room '%s'", defaultRoom);
+                try {
+                    var ack = vcClient.joinRoom(defaultRoom).get(5, java.util.concurrent.TimeUnit.SECONDS);
+                    if (ack.success()) {
+                        LOG.infof("VcClientEffect: joined room '%s'", defaultRoom);
+                    } else {
+                        LOG.warnf("VcClientEffect: join room '%s' rejected: %s", defaultRoom, ack.jsonBody());
+                    }
+                } catch (Exception e) {
+                    LOG.errorf(e, "VcClientEffect: join room '%s' failed", defaultRoom);
+                }
             }
 
             // Start ping thread

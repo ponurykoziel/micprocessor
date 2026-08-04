@@ -12,7 +12,6 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 import io.quarkus.runtime.ShutdownEvent;
-import io.quarkus.runtime.StartupEvent;
 
 import jakarta.enterprise.event.Observes;
 
@@ -72,14 +71,26 @@ public class VcServer implements VcServerConnectionHandler {
     // ── Lifecycle ──────────────────────────────────────────────────
 
     /**
-     * Called by Quarkus when the application is fully loaded.
-     * Starts the tick scheduler as late as possible (after all extensions are ready).
+     * Stop the server on shutdown.
      *
-     * @param event startup event
+     * @param event shutdown event
      */
-    void onStart(@Observes StartupEvent event) {
+    void onStop(@Observes ShutdownEvent event) {
+        stop();
+    }
+
+    // ── Manual start/stop ──────────────────────────────────────────
+
+    /**
+     * Start the VC server manually. No-op if already running or disabled.
+     */
+    public synchronized void start() {
         if (!vcEnabled) {
-            LOG.info("VC server disabled — not starting");
+            LOG.info("VC server disabled — cannot start");
+            return;
+        }
+        if (running) {
+            LOG.info("VC server already running");
             return;
         }
 
@@ -95,30 +106,37 @@ public class VcServer implements VcServerConnectionHandler {
         tickExecutor.scheduleAtFixedRate(this::tick, TICK_INTERVAL_MS, TICK_INTERVAL_MS, TimeUnit.MILLISECONDS);
 
         running = true;
+
+        // Create default room so clients have somewhere to go
+        if (!rooms.containsKey("general")) {
+            VcRoom general = new VcRoom("general", "General", VcFrame.FRAME_SAMPLES);
+            rooms.put("general", general);
+            event("room", "created", "Default room 'General' (general) created");
+            LOG.info("VC: default room 'General' created");
+        }
+
         event("server", "started", "VC server started — tick scheduler running at 10ms interval");
         LOG.info("VC server started — tick scheduler running at 10ms interval");
     }
 
     /**
-     * Stop the server on shutdown.
-     *
-     * @param event shutdown event
+     * Stop the VC server. No-op if not running.
      */
-    void onStop(@Observes ShutdownEvent event) {
-        if (tickExecutor != null) {
-            LOG.info("VC server stopping...");
-            running = false;
-            tickExecutor.shutdownNow();
-            // Close all sessions
-            for (VcClientSession session : sessions.values()) {
-                session.leaveRoom();
-                session.getTransport().close();
-            }
-            sessions.clear();
-            rooms.clear();
-            event("server", "stopped", "VC server stopped");
-            LOG.info("VC server stopped");
+    public synchronized void stop() {
+        if (tickExecutor == null) return;
+        LOG.info("VC server stopping...");
+        running = false;
+        tickExecutor.shutdownNow();
+        // Close all sessions
+        for (VcClientSession session : sessions.values()) {
+            session.leaveRoom();
+            session.getTransport().close();
         }
+        sessions.clear();
+        rooms.clear();
+        tickExecutor = null;
+        event("server", "stopped", "VC server stopped");
+        LOG.info("VC server stopped");
     }
 
     // ── Tick scheduler ─────────────────────────────────────────────
@@ -151,8 +169,8 @@ public class VcServer implements VcServerConnectionHandler {
 
     @Override
     public void onConnect(VcServerTransport transport) {
-        if (!vcEnabled) {
-            LOG.debug("VC connection received but VC is disabled — closing");
+        if (!vcEnabled || !running) {
+            LOG.debug("VC connection received but VC is not running — closing");
             transport.close();
             return;
         }

@@ -32,6 +32,9 @@ class VcServerClientIntegrationTest {
         if (client != null) {
             try { client.disconnect(); } catch (Exception ignored) {}
         }
+        if (server != null) {
+            try { server.stop(); } catch (Exception ignored) {}
+        }
     }
 
     // ── Helpers ────────────────────────────────────────────────────
@@ -75,6 +78,7 @@ class VcServerClientIntegrationTest {
     void connectHandshakeDisconnect() throws Exception {
         // 1. Create server and client transports
         server = createServer();
+        server.start(); // must be running to accept connections
         serverTransport = new MockVcServerTransport("127.0.0.1:9999");
         clientTransport = new MockVcTransport();
 
@@ -135,6 +139,7 @@ class VcServerClientIntegrationTest {
     @DisplayName("Server rejects client with mismatched protocol version")
     void protocolMismatch() throws Exception {
         server = createServer();
+        server.start(); // must be running to accept connections
         serverTransport = new MockVcServerTransport("127.0.0.1:9999");
         clientTransport = new MockVcTransport();
 
@@ -174,6 +179,7 @@ class VcServerClientIntegrationTest {
     @DisplayName("Client sends audio, server receives it in session")
     void clientSendsAudio() throws Exception {
         server = createServer();
+        server.start(); // must be running to accept connections
         serverTransport = new MockVcServerTransport("127.0.0.1:9999");
         clientTransport = new MockVcTransport();
 

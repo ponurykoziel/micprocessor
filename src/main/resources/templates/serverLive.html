@@ -366,10 +366,39 @@ function renderEffectControls(e) {
             break;
         case 'vc':
             var vcConnected = (p.connected === 1);
+            var s = e.settings || {};
             html += '<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">';
             html += '<button class="btn-small ' + (vcConnected ? 'btn-good' : 'btn-warning') + ' vc-connect-btn" onclick="toggleConnected(' + e.id + ')" data-connected="' + (vcConnected ? '1' : '0') + '">' + (vcConnected ? '🔌 Connected' : '🔌 Disconnected') + '</button>';
+            html += '<button class="btn-small btn-primary" onclick="toggleVcSettings(' + e.id + ')" title="Connection settings">⚙ Settings</button>';
             html += '<span class="muted small" style="font-size:11px;">ID: <span id="vc-client-id-' + e.id + '">' + (p.clientId || '—') + '</span></span>';
             html += '<span class="muted small" style="font-size:11px;">Ping: <span id="vc-ping-' + e.id + '">' + (p.pingMs >= 0 ? p.pingMs + 'ms' : '—') + '</span></span>';
+            html += '</div>';
+            // Settings panel (hidden by default)
+            html += '<div id="vc-settings-' + e.id + '" style="display:none;background:#0c1016;border-radius:6px;padding:8px 10px;margin-bottom:6px;">';
+            html += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;">';
+            html += '<div><label class="muted small" style="font-size:10px;">Host</label>';
+            html += '<input type="text" id="vc-host-' + e.id + '" value="' + esc(s.serverHost || '') + '" style="width:100%;font-size:11px;padding:2px 4px;"></div>';
+            html += '<div><label class="muted small" style="font-size:10px;">Port</label>';
+            html += '<input type="number" id="vc-port-' + e.id + '" value="' + esc(s.serverPort || '') + '" style="width:100%;font-size:11px;padding:2px 4px;"></div>';
+            html += '<div><label class="muted small" style="font-size:10px;">Nickname</label>';
+            html += '<input type="text" id="vc-nick-' + e.id + '" value="' + esc(s.nickname || '') + '" style="width:100%;font-size:11px;padding:2px 4px;"></div>';
+            html += '<div><label class="muted small" style="font-size:10px;">Default Room</label>';
+            html += '<input type="text" id="vc-room-' + e.id + '" value="' + esc(s.defaultRoom || '') + '" style="width:100%;font-size:11px;padding:2px 4px;"></div>';
+            html += '</div>';
+            html += '<button class="btn-small btn-primary" onclick="saveVcSettings(' + e.id + ')" style="margin-top:4px;">💾 Save</button>';
+            html += '</div>';
+            // Volume meters
+            html += '<div style="display:flex;gap:12px;margin-top:4px;">';
+            html += '<div style="flex:1;">';
+            html += '<div class="muted small" style="font-size:10px;margin-bottom:2px;">Recv <span id="vc-in-peak-' + e.id + '">—</span></div>';
+            html += '<div style="height:8px;background:#1a1f2b;border-radius:3px;overflow:hidden;">';
+            html += '<div id="vc-in-bar-' + e.id + '" style="height:100%;width:0%;background:#4ade80;border-radius:3px;transition:width 0.3s;"></div>';
+            html += '</div></div>';
+            html += '<div style="flex:1;">';
+            html += '<div class="muted small" style="font-size:10px;margin-bottom:2px;">Send <span id="vc-out-peak-' + e.id + '">—</span></div>';
+            html += '<div style="height:8px;background:#1a1f2b;border-radius:3px;overflow:hidden;">';
+            html += '<div id="vc-out-bar-' + e.id + '" style="height:100%;width:0%;background:#60a5fa;border-radius:3px;transition:width 0.3s;"></div>';
+            html += '</div></div>';
             html += '</div>';
             break;
     }
@@ -492,6 +521,30 @@ function toggleConnected(id) {
         setTimeout(refreshChain, 500);
     }).catch(function(err) {
         log('VC: toggle failed — ' + err.message, '#f87171');
+    });
+}
+
+function toggleVcSettings(id) {
+    var panel = document.getElementById('vc-settings-' + id);
+    if (!panel) return;
+    panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+}
+
+function saveVcSettings(id) {
+    var host = document.getElementById('vc-host-' + id).value.trim();
+    var port = document.getElementById('vc-port-' + id).value.trim();
+    var nick = document.getElementById('vc-nick-' + id).value.trim();
+    var room = document.getElementById('vc-room-' + id).value.trim();
+    post('/api/audio/effects/' + id + '/settings', {
+        serverHost: host,
+        serverPort: port,
+        nickname: nick,
+        defaultRoom: room
+    }).then(function() {
+        log('VC settings saved for effect #' + id, '#4ade80');
+        document.getElementById('vc-settings-' + id).style.display = 'none';
+    }).catch(function(err) {
+        log('VC settings save failed: ' + err.message, '#f87171');
     });
 }
 
@@ -843,6 +896,32 @@ function updateWebAudioButtons() {
 }
 
 log('Page ready.', '#fbbf24');
+
+// ── VC meter refresh (every 500ms, no full re-render) ──────────
+setInterval(function() {
+    fetch('/api/audio/chain').then(function(r) { return r.json(); }).then(function(chain) {
+        chain.forEach(function(e) {
+            if (e.type !== 'vc') return;
+            var p = e.params || {};
+            var inPeak = p.inPeakDb;
+            var outPeak = p.outPeakDb;
+            var inEl = document.getElementById('vc-in-peak-' + e.id);
+            var outEl = document.getElementById('vc-out-peak-' + e.id);
+            var inBar = document.getElementById('vc-in-bar-' + e.id);
+            var outBar = document.getElementById('vc-out-bar-' + e.id);
+            if (inEl && inPeak != null && inPeak > -Infinity) {
+                inEl.textContent = inPeak.toFixed(1) + ' dB';
+                var inPct = Math.max(0, Math.min(100, Math.round((inPeak + 60) / 60 * 100)));
+                if (inBar) inBar.style.width = inPct + '%';
+            }
+            if (outEl && outPeak != null && outPeak > -Infinity) {
+                outEl.textContent = outPeak.toFixed(1) + ' dB';
+                var outPct = Math.max(0, Math.min(100, Math.round((outPeak + 60) / 60 * 100)));
+                if (outBar) outBar.style.width = outPct + '%';
+            }
+        });
+    }).catch(function() {});
+}, 500);
 </script>
 
 </div>

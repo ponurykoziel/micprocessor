@@ -1,9 +1,13 @@
 package com.example.micprocessor.vc.server;
 
+import com.example.micprocessor.audio.MeterEngine;
 import com.example.micprocessor.vc.protocol.VcFrame;
 
 import org.jboss.logging.Logger;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -30,6 +34,13 @@ public class VcRoom {
     private final String name;
     private final Set<VcClientSession> participants = ConcurrentHashMap.newKeySet();
     private final int frameSize;
+
+    // ── Metering ────────────────────────────────────────────────────
+    private final MeterEngine meter = new MeterEngine();
+    private final List<Double> peakHistory = Collections.synchronizedList(new ArrayList<>());
+    private static final int MAX_PEAK_HISTORY = 50; // 5 seconds at 100ms intervals
+    private int meterSampleCount = 0;
+    private int meterSnapshotEvery = 4800; // ~100ms at 48kHz (10 ticks × 480 samples)
 
     /**
      * @param id        unique room ID
@@ -124,6 +135,23 @@ public class VcRoom {
             }
         }
 
+        // Feed the full mix sum into the room meter
+        if (activeCount > 0) {
+            meter.feed(mixSum, frameSize);
+            meterSampleCount += frameSize;
+            if (meterSampleCount >= meterSnapshotEvery) {
+                meter.snapshot();
+                Double peak = meter.getPeakDb();
+                if (peak != null) {
+                    peakHistory.add(peak);
+                    while (peakHistory.size() > MAX_PEAK_HISTORY) {
+                        peakHistory.remove(0);
+                    }
+                }
+                meterSampleCount = 0;
+            }
+        }
+
         // 3. For each participant, compute mix-minus (sum minus own frame)
         // 4. Hard clip to [-1.0, 1.0]
         // 5. Write to Buffer 3 and send
@@ -159,6 +187,20 @@ public class VcRoom {
                 LOG.warnf("VC: send failure to %s in room '%s': %s",
                         p.getNickname(), name, e.getMessage());
             }
+        }
+    }
+
+    // ── Metering accessors ──────────────────────────────────────────
+
+    /** Last latched peak in dBFS, or null if no data. */
+    public Double getPeakDb() {
+        return meter.getPeakDb();
+    }
+
+    /** Ring buffer of last 50 peak values (5 seconds at 100ms intervals). */
+    public List<Double> getPeakHistory() {
+        synchronized (peakHistory) {
+            return new ArrayList<>(peakHistory);
         }
     }
 

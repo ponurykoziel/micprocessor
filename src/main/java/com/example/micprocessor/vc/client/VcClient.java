@@ -274,6 +274,11 @@ public class VcClient {
         return transport.isConnected();
     }
 
+    /** Number of frames currently available in the jitter buffer. */
+    public int availableFrames() {
+        return jitterBuffer.available();
+    }
+
     public void setOnAudioReady(Runnable callback) {
         this.onAudioReady = callback;
     }

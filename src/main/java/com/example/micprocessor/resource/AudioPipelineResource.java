@@ -138,6 +138,7 @@ public class AudioPipelineResource {
                 m.put("trimBypassed", true);
                 m.put("trimParams", Map.of("lowCutFreq", 20.0, "highCutFreq", 20000.0));
             }
+            m.put("settings", e.effect().getSettings());
             result.add(m);
         }
         return Response.ok(result).build();
@@ -297,6 +298,29 @@ public class AudioPipelineResource {
         if (lowCutFreq != null) pipeline.setEffectTrimParam(effectId, "lowCutFreq", lowCutFreq);
         if (highCutFreq != null) pipeline.setEffectTrimParam(effectId, "highCutFreq", highCutFreq);
         if (trimBypass != null) pipeline.setEffectTrimBypass(effectId, trimBypass);
+        return Response.ok(Map.of("status", "ok")).build();
+    }
+
+    @POST
+    @Path("/effects/{id}/settings")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response setEffectSettings(@PathParam("id") int effectId,
+                                      @FormParam("serverHost") String serverHost,
+                                      @FormParam("serverPort") String serverPort,
+                                      @FormParam("nickname") String nickname,
+                                      @FormParam("defaultRoom") String defaultRoom) {
+        EffectChain chain = pipeline.getChain();
+        if (chain == null) {
+            return Response.status(400).entity(Map.of("error", "No chain available")).build();
+        }
+        EffectChain.Entry entry = chain.getEntry(effectId);
+        if (entry == null) {
+            return Response.status(404).entity(Map.of("error", "Effect not found: " + effectId)).build();
+        }
+        if (serverHost != null) entry.effect().setSetting("serverHost", serverHost);
+        if (serverPort != null) entry.effect().setSetting("serverPort", serverPort);
+        if (nickname != null) entry.effect().setSetting("nickname", nickname);
+        if (defaultRoom != null) entry.effect().setSetting("defaultRoom", defaultRoom);
         return Response.ok(Map.of("status", "ok")).build();
     }
 

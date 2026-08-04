@@ -8,6 +8,7 @@ import com.example.micprocessor.vc.server.VcServerConfig;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
@@ -80,5 +81,39 @@ public class VcServerResource {
     @Path("/events")
     public Response events() {
         return Response.ok(vcServer.getEvents()).build();
+    }
+
+    @POST
+    @Path("/start")
+    public Response start() {
+        if (!vcServer.isEnabled()) {
+            return Response.status(400).entity(Map.of("error", "VC server is disabled")).build();
+        }
+        vcServer.start();
+        return Response.ok(Map.of("status", "started", "running", vcServer.isRunning())).build();
+    }
+
+    @POST
+    @Path("/stop")
+    public Response stop() {
+        vcServer.stop();
+        return Response.ok(Map.of("status", "stopped", "running", vcServer.isRunning())).build();
+    }
+
+    @GET
+    @Path("/rooms/volumes")
+    public Response roomVolumes() {
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (VcRoom room : vcServer.getRooms().values()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", room.getId());
+            m.put("name", room.getName());
+            m.put("participantCount", room.getParticipantCount());
+            m.put("participants", List.of(room.getParticipantNames()));
+            m.put("peakDb", room.getPeakDb());
+            m.put("peakHistory", room.getPeakHistory());
+            list.add(m);
+        }
+        return Response.ok(list).build();
     }
 }

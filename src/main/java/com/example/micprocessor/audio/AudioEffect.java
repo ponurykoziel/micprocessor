@@ -58,4 +58,16 @@ public interface AudioEffect {
      * should override to return their {@link TrimFilter} instance.
      */
     default TrimFilter getTrimFilter() { return null; }
+
+    /**
+     * Get string-keyed settings (host, nickname, etc.) for effects
+     * that have per-instance configuration beyond numeric params.
+     * Default returns an empty map.
+     */
+    default Map<String, String> getSettings() { return Map.of(); }
+
+    /**
+     * Set a string-keyed setting. Default is a no-op.
+     */
+    default void setSetting(String key, String value) {}
 }
