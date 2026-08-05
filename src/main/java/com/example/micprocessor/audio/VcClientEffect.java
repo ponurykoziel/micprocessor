@@ -289,7 +289,17 @@ public class VcClientEffect implements AudioEffect {
             int protocolVersion = ConfigProvider.getConfig()
                     .getValue("micprocessor.vc.client.protocol-version", Integer.class);
 
-            transport = new WebSocketVcTransport(serverHost, serverPort);
+            boolean tls = serverHost.startsWith("https://");
+            String effectiveHost = serverHost;
+            int effectivePort = serverPort;
+            if (serverHost.startsWith("https://")) {
+                effectiveHost = serverHost.substring(8);
+                if (serverPort == 8080) effectivePort = 443;
+            } else if (serverHost.startsWith("http://")) {
+                effectiveHost = serverHost.substring(7);
+                if (serverPort == 8080) effectivePort = 80;
+            }
+            transport = new WebSocketVcTransport(effectiveHost, effectivePort, tls);
             VcClientSetup setup = new VcClientSetup(serverHost, protocolVersion, nickname);
             vcClient = new VcClient(transport, setup);
 

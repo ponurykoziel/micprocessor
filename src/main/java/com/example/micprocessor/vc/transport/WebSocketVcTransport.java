@@ -25,6 +25,7 @@ public class WebSocketVcTransport implements VcTransport {
 
     private final String serverHost;
     private final int serverPort;
+    private final boolean tls;
 
     private HttpClient httpClient;
     private WebSocket webSocket;
@@ -34,17 +35,20 @@ public class WebSocketVcTransport implements VcTransport {
     private final CountDownLatch closeLatch = new CountDownLatch(1);
 
     /**
-     * @param serverHost remote server host
-     * @param serverPort remote server port (typically the Quarkus HTTP port, e.g. 8080)
+     * @param serverHost remote server host (no scheme)
+     * @param serverPort remote server port
+     * @param tls        if true, use {@code wss://}; if false, use {@code ws://}
      */
-    public WebSocketVcTransport(String serverHost, int serverPort) {
+    public WebSocketVcTransport(String serverHost, int serverPort, boolean tls) {
         this.serverHost = serverHost;
         this.serverPort = serverPort;
+        this.tls = tls;
     }
 
     @Override
     public void connect() throws Exception {
-        String uri = String.format("ws://%s:%d/ws/vc", serverHost, serverPort);
+        String scheme = tls ? "wss" : "ws";
+        String uri = String.format("%s://%s:%d/ws/vc", scheme, serverHost, serverPort);
         LOG.infof("VC client connecting to %s", uri);
 
         httpClient = HttpClient.newHttpClient();
