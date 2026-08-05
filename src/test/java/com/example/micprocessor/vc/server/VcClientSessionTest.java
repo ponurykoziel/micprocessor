@@ -10,7 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Unit tests for {@link VcClientSession} — triple buffering, room management,
+ * Unit tests for {@link VcClientSession} — playout buffer, room management,
  * mute, heartbeat, and audio frame handling.
  */
 class VcClientSessionTest {
@@ -35,52 +35,77 @@ class VcClientSessionTest {
         assertNull(session.getCurrentRoom());
         assertFalse(session.isMuted());
         assertTrue(session.isConnected());
+        assertNotNull(session.getPlayoutBuffer());
+        assertFalse(session.isPlayoutReady());
     }
 
     // ── Audio frame handling ──────────────────────────────────────
 
     @Test
-    @DisplayName("onAudioFrame stores incoming audio data")
-    void onAudioFrameStoresData() {
+    @DisplayName("onAudioFrame writes into playout buffer")
+    void onAudioFrameWritesToPlayout() {
         float[] samples = new float[480];
         for (int i = 0; i < 480; i++) {
             samples[i] = (float) (i / 480.0);
         }
 
         session.onAudioFrame(samples);
-
-        // Swap to processing and verify
-        session.swapToProcessing();
-        float[] processing = session.getProcessingFrame();
-        assertNotNull(processing);
-        for (int i = 0; i < 480; i++) {
-            assertEquals(samples[i], processing[i], 0.0001f);
-        }
+        assertEquals(1, session.getPlayoutBuffer().available());
     }
 
     @Test
-    @DisplayName("swapToProcessing moves incoming to processing and resets incoming")
-    void swapToProcessingResetsIncoming() {
-        float[] samples = new float[480];
-        java.util.Arrays.fill(samples, 0.5f);
-        session.onAudioFrame(samples);
+    @DisplayName("getNextFrame returns null before predelay threshold")
+    void getNextFrameBeforePredelay() {
+        // Predelay is 3 — write 2 frames, should not be ready
+        session.onAudioFrame(new float[480]);
+        session.onAudioFrame(new float[480]);
 
-        session.swapToProcessing();
-        assertNotNull(session.getProcessingFrame());
-        // Verify the processing frame has the data we wrote
-        assertEquals(0.5f, session.getProcessingFrame()[0], 0.0001f);
-
-        // Swap again — processing now holds the old incoming (all zeros, freshly allocated)
-        session.swapToProcessing();
-        assertNotNull(session.getProcessingFrame());
-        // The new processing frame is the old incoming buffer, which was reset to zeros
-        assertEquals(0.0f, session.getProcessingFrame()[0], 0.0001f);
+        assertFalse(session.isPlayoutReady());
+        assertNull(session.getNextFrame());
     }
 
     @Test
-    @DisplayName("getProcessingFrame returns null before any swap")
-    void getProcessingFrameInitiallyNull() {
-        assertNull(session.getProcessingFrame());
+    @DisplayName("getNextFrame returns frames after predelay threshold")
+    void getNextFrameAfterPredelay() {
+        float[] f1 = new float[480];
+        java.util.Arrays.fill(f1, 0.1f);
+        float[] f2 = new float[480];
+        java.util.Arrays.fill(f2, 0.2f);
+        float[] f3 = new float[480];
+        java.util.Arrays.fill(f3, 0.3f);
+
+        session.onAudioFrame(f1);
+        session.onAudioFrame(f2);
+        session.onAudioFrame(f3);
+
+        assertTrue(session.isPlayoutReady());
+
+        // First read should return f1 (oldest)
+        float[] r1 = session.getNextFrame();
+        assertNotNull(r1);
+        assertEquals(0.1f, r1[0], 0.0001f);
+
+        // Second read should return f2
+        float[] r2 = session.getNextFrame();
+        assertNotNull(r2);
+        assertEquals(0.2f, r2[0], 0.0001f);
+    }
+
+    @Test
+    @DisplayName("getNextFrame returns null on underrun")
+    void getNextFrameUnderrun() {
+        // Write exactly 3 frames to reach predelay
+        session.onAudioFrame(new float[480]);
+        session.onAudioFrame(new float[480]);
+        session.onAudioFrame(new float[480]);
+
+        // Read all 3
+        assertNotNull(session.getNextFrame());
+        assertNotNull(session.getNextFrame());
+        assertNotNull(session.getNextFrame());
+
+        // Now buffer is empty — should return null
+        assertNull(session.getNextFrame());
     }
 
     // ── sendOutput ────────────────────────────────────────────────
@@ -198,11 +223,7 @@ class VcClientSessionTest {
     @Test
     @DisplayName("isTimedOut returns true for old heartbeat")
     void timedOut() throws InterruptedException {
-        // We can't wait 30 seconds in a unit test, so we test the logic:
-        // Create a session, then check with timeout=0 (immediate timeout)
         assertFalse(session.isTimedOut(10_000));
-
-        // Sleep a tiny bit and check with 0 timeout
         Thread.sleep(10);
         assertTrue(session.isTimedOut(0));
     }

@@ -17,7 +17,7 @@ import java.util.Map;
  */
 public class NoiseGateEffect implements AudioEffect {
 
-    private double thresholdDb = -40;
+    private double thresholdDb = -50;
     private double reductionDb = 30;
     private double attackMs = 1;
     private double releaseMs = 100;

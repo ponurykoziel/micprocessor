@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Voice chat client orchestrator — manages connection, capture/playback loops,
- * and the jitter buffer.
+ * and the adaptive jitter buffer.
  * <p>
  * This is a plain Java class (not a CDI bean) so it can be instantiated
  * on demand by the application or by tests. The CDI factory
@@ -25,10 +25,11 @@ public class VcClient {
 
     private final VcTransport transport;
     private final VcClientSetup setup;
-    private final JitterBuffer jitterBuffer;
+    private final AdaptiveJitterBuffer jitterBuffer;
 
     private volatile String clientId;
     private volatile boolean handshaked = false;
+    private volatile int frameSize = VcFrame.FRAME_SAMPLES; // learned from HANDSHAKE_ACK
     private final AtomicInteger sendSeq = new AtomicInteger(0);
 
     /** Pending control requests waiting for ACKs, keyed by control code. */
@@ -53,7 +54,12 @@ public class VcClient {
     public VcClient(VcTransport transport, VcClientSetup setup) {
         this.transport = transport;
         this.setup = setup;
-        this.jitterBuffer = new JitterBuffer(VcFrame.FRAME_SAMPLES);
+        this.jitterBuffer = new AdaptiveJitterBuffer(VcFrame.FRAME_SAMPLES);
+    }
+
+    /** @return the server-negotiated frame size (available after handshake). */
+    public int getFrameSize() {
+        return frameSize;
     }
 
     // ── Connection ─────────────────────────────────────────────────
@@ -115,10 +121,31 @@ public class VcClient {
     /**
      * Read the next audio frame from the jitter buffer (called by the playback loop).
      *
-     * @return audio samples (480 floats), or silence if buffer is empty
+     * @return audio samples (frameSize floats), or silence if buffer is empty
      */
     public float[] receiveAudio() {
         return jitterBuffer.read();
+    }
+
+    // ── Jitter buffer access ───────────────────────────────────────
+
+    /**
+     * Get the age of the oldest buffered frame in milliseconds.
+     *
+     * @return buffered milliseconds, or 0 if buffer is empty
+     */
+    public long getBufferedMs() {
+        return jitterBuffer.getBufferedMs();
+    }
+
+    /**
+     * Aggressively drain all but the most recent frame from the jitter buffer.
+     * Used when local input is silent to catch up on accumulated delay.
+     *
+     * @return number of frames dropped
+     */
+    public int catchUp() {
+        return jitterBuffer.catchUp();
     }
 
     // ── Room control ───────────────────────────────────────────────
@@ -207,6 +234,11 @@ public class VcClient {
                     VcFrame.HandshakeAckData ack = VcFrame.decodeHandshakeAck(data);
                     this.clientId = ack.clientId();
                     this.handshaked = true;
+                    int newFrameSize = ack.frameSize();
+                    if (newFrameSize != this.frameSize) {
+                        this.frameSize = newFrameSize;
+                        jitterBuffer.resize(newFrameSize);
+                    }
                     LOG.infof("VC client: HANDSHAKE_ACK received — clientId=%s, sampleRate=%d, channels=%d, frameSize=%d",
                             ack.clientId(), ack.sampleRate(), ack.channels(), ack.frameSize());
                 }
@@ -266,7 +298,7 @@ public class VcClient {
         return handshaked;
     }
 
-    public JitterBuffer getJitterBuffer() {
+    public AdaptiveJitterBuffer getJitterBuffer() {
         return jitterBuffer;
     }
 

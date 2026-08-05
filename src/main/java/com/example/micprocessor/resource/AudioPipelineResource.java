@@ -214,7 +214,8 @@ public class AudioPipelineResource {
                                    @FormParam("windowMs") Double windowMs,
                                    @FormParam("overlap") Double overlap,
                                    // VC effect params
-                                   @FormParam("connected") Double connected) {
+                                   @FormParam("connected") Double connected,
+                                   @FormParam("silenceThresholdDb") Double silenceThresholdDb) {
         if (gainDb != null) pipeline.setEffectParam(effectId, "gainDb", gainDb);
         if (drive != null) pipeline.setEffectParam(effectId, "drive", drive);
         if (tone != null) pipeline.setEffectParam(effectId, "tone", tone);
@@ -276,6 +277,7 @@ public class AudioPipelineResource {
         if (windowMs != null) pipeline.setEffectParam(effectId, "windowMs", windowMs);
         if (overlap != null) pipeline.setEffectParam(effectId, "overlap", overlap);
         if (connected != null) pipeline.setEffectParam(effectId, "connected", connected);
+        if (silenceThresholdDb != null) pipeline.setEffectParam(effectId, "silenceThresholdDb", silenceThresholdDb);
         return Response.ok(Map.of("status", "ok")).build();
     }
 

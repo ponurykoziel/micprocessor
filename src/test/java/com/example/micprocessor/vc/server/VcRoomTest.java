@@ -13,10 +13,9 @@ import static org.junit.jupiter.api.Assertions.*;
  * Unit tests for {@link VcRoom} — participant management, mix-minus mixing,
  * hard clipping, and broadcast.
  * <p>
- * Note: {@link VcRoom#mixAndBroadcast()} calls {@link VcClientSession#swapToProcessing()}
- * internally at the start of each tick. Tests must NOT call swapToProcessing() manually
- * before calling mixAndBroadcast() — just feed audio via onAudioFrame() and let
- * mixAndBroadcast() do the swap.
+ * Each participant has a {@link VcPlayoutBuffer} with predelay=3.
+ * Tests must write at least 3 frames via {@code onAudioFrame()} before
+ * calling {@code mixAndBroadcast()} so the playout buffer is ready.
  * </p>
  */
 class VcRoomTest {
@@ -84,7 +83,6 @@ class VcRoomTest {
     @Test
     @DisplayName("mixAndBroadcast with no participants is a no-op")
     void mixAndBroadcastEmpty() {
-        // Should not throw
         room.mixAndBroadcast();
     }
 
@@ -94,9 +92,11 @@ class VcRoomTest {
         VcClientSession s1 = createSession("c1", "alice");
         room.addParticipant(s1);
 
-        // Feed audio — mixAndBroadcast will swap internally
+        // Feed 3 frames to reach predelay threshold
         float[] audio = new float[480];
         java.util.Arrays.fill(audio, 0.5f);
+        s1.onAudioFrame(audio);
+        s1.onAudioFrame(audio);
         s1.onAudioFrame(audio);
 
         room.mixAndBroadcast();
@@ -108,7 +108,6 @@ class VcRoomTest {
         assertEquals(VcFrame.TYPE_AUDIO, VcFrame.getType(sent));
 
         float[] mixed = VcFrame.extractSamples(sent);
-        // Mix-minus of a single participant = 0 (their own frame subtracted)
         for (int i = 0; i < 480; i++) {
             assertEquals(0.0f, mixed[i], 0.0001f, "sample " + i);
         }
@@ -122,16 +121,17 @@ class VcRoomTest {
         room.addParticipant(s1);
         room.addParticipant(s2);
 
-        // Alice sends 0.3 amplitude, Bob sends 0.6 amplitude
+        // Feed 3 frames each to reach predelay
         float[] aliceAudio = new float[480];
         java.util.Arrays.fill(aliceAudio, 0.3f);
         float[] bobAudio = new float[480];
         java.util.Arrays.fill(bobAudio, 0.6f);
 
-        s1.onAudioFrame(aliceAudio);
-        s2.onAudioFrame(bobAudio);
+        for (int i = 0; i < 3; i++) {
+            s1.onAudioFrame(aliceAudio);
+            s2.onAudioFrame(bobAudio);
+        }
 
-        // mixAndBroadcast swaps internally — do NOT call swapToProcessing() here
         room.mixAndBroadcast();
 
         // Alice should receive Bob's audio (0.6)
@@ -166,8 +166,10 @@ class VcRoomTest {
         float[] bobAudio = new float[480];
         java.util.Arrays.fill(bobAudio, 0.6f);
 
-        s1.onAudioFrame(aliceAudio);
-        s2.onAudioFrame(bobAudio);
+        for (int i = 0; i < 3; i++) {
+            s1.onAudioFrame(aliceAudio);
+            s2.onAudioFrame(bobAudio);
+        }
 
         room.mixAndBroadcast();
 
@@ -201,13 +203,14 @@ class VcRoomTest {
         float[] audio = new float[480];
         java.util.Arrays.fill(audio, 0.6f);
 
-        s1.onAudioFrame(audio);
-        s2.onAudioFrame(audio);
-        s3.onAudioFrame(audio);
+        for (int i = 0; i < 3; i++) {
+            s1.onAudioFrame(audio);
+            s2.onAudioFrame(audio);
+            s3.onAudioFrame(audio);
+        }
 
         room.mixAndBroadcast();
 
-        // Each participant should receive 1.2 clipped to 1.0
         for (VcClientSession s : new VcClientSession[]{s1, s2, s3}) {
             MockVcServerTransport mt = (MockVcServerTransport) s.getTransport();
             float[] received = VcFrame.extractSamples(mt.getLastSentFrame());
@@ -231,13 +234,14 @@ class VcRoomTest {
         float[] audio = new float[480];
         java.util.Arrays.fill(audio, -0.6f);
 
-        s1.onAudioFrame(audio);
-        s2.onAudioFrame(audio);
-        s3.onAudioFrame(audio);
+        for (int i = 0; i < 3; i++) {
+            s1.onAudioFrame(audio);
+            s2.onAudioFrame(audio);
+            s3.onAudioFrame(audio);
+        }
 
         room.mixAndBroadcast();
 
-        // mix-minus = -1.8 - (-0.6) = -1.2 → clip to -1.0
         for (VcClientSession s : new VcClientSession[]{s1, s2, s3}) {
             MockVcServerTransport mt = (MockVcServerTransport) s.getTransport();
             float[] received = VcFrame.extractSamples(mt.getLastSentFrame());
@@ -248,23 +252,25 @@ class VcRoomTest {
     }
 
     @Test
-    @DisplayName("Participant with no audio frame (null processing frame) is skipped in mix")
-    void nullProcessingFrameSkipped() {
+    @DisplayName("Participant with no audio (not ready) is skipped in mix")
+    void notReadySkipped() {
         VcClientSession s1 = createSession("c1", "alice");
         VcClientSession s2 = createSession("c2", "bob");
 
         room.addParticipant(s1);
         room.addParticipant(s2);
 
-        // Only Alice sends audio, Bob sends nothing
+        // Only Alice sends enough frames to reach predelay
         float[] aliceAudio = new float[480];
         java.util.Arrays.fill(aliceAudio, 0.4f);
-        s1.onAudioFrame(aliceAudio);
-        // Bob: no onAudioFrame call — his incomingFrame is all zeros
+        for (int i = 0; i < 3; i++) {
+            s1.onAudioFrame(aliceAudio);
+        }
+        // Bob: no frames — playout buffer not ready
 
         room.mixAndBroadcast();
 
-        // Alice should receive silence (Bob has no audio — all zeros)
+        // Alice should receive silence (Bob not ready)
         MockVcServerTransport mt1 = (MockVcServerTransport) s1.getTransport();
         float[] aliceReceived = VcFrame.extractSamples(mt1.getLastSentFrame());
         for (int i = 0; i < 480; i++) {

@@ -147,16 +147,17 @@ class VcServerTest {
         room.addParticipant(s2);
         room.addParticipant(s3);
 
-        // Alice: 0.1, Bob: 0.2, Carol: 0.3
+        // Alice: 0.1, Bob: 0.2, Carol: 0.3 — feed 3 frames each to reach predelay
         float[] a1 = new float[480]; java.util.Arrays.fill(a1, 0.1f);
         float[] a2 = new float[480]; java.util.Arrays.fill(a2, 0.2f);
         float[] a3 = new float[480]; java.util.Arrays.fill(a3, 0.3f);
 
-        s1.onAudioFrame(a1);
-        s2.onAudioFrame(a2);
-        s3.onAudioFrame(a3);
+        for (int i = 0; i < 3; i++) {
+            s1.onAudioFrame(a1);
+            s2.onAudioFrame(a2);
+            s3.onAudioFrame(a3);
+        }
 
-        // mixAndBroadcast swaps internally — do NOT call swapToProcessing() here
         room.mixAndBroadcast();
 
         // Alice receives 0.2 + 0.3 = 0.5

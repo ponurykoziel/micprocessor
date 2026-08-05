@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Unit tests for {@link NoiseGateEffect}.
  * <p>
- * The default threshold (-40 dB) is below typical noise levels, so the gate
+ * The default threshold (-50 dB) is below typical noise levels, so the gate
  * stays open. Tests use a higher threshold (-10 dB) to ensure the gate engages.
  * For hold/release tests, a custom burst+silence signal is used so the gate
  * actually opens and closes.

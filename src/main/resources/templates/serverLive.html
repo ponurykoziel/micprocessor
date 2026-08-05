@@ -367,11 +367,12 @@ function renderEffectControls(e) {
         case 'vc':
             var vcConnected = (p.connected === 1);
             var s = e.settings || {};
-            html += '<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">';
-            html += '<button class="btn-small ' + (vcConnected ? 'btn-good' : 'btn-warning') + ' vc-connect-btn" onclick="toggleConnected(' + e.id + ')" data-connected="' + (vcConnected ? '1' : '0') + '">' + (vcConnected ? '🔌 Connected' : '🔌 Disconnected') + '</button>';
+            html += '<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap;">';
+            html += '<button class="btn-small ' + (vcConnected ? 'btn-good' : 'btn-warning') + ' vc-connect-btn" onclick="toggleConnected(' + e.id + ')" data-connected="' + (vcConnected ? '1' : '0') + '">' + (vcConnected ? '🔌 Disconnect' : '🔌 Connect') + '</button>';
             html += '<button class="btn-small btn-primary" onclick="toggleVcSettings(' + e.id + ')" title="Connection settings">⚙ Settings</button>';
             html += '<span class="muted small" style="font-size:11px;">ID: <span id="vc-client-id-' + e.id + '">' + (p.clientId || '—') + '</span></span>';
             html += '<span class="muted small" style="font-size:11px;">Ping: <span id="vc-ping-' + e.id + '">' + (p.pingMs >= 0 ? p.pingMs + 'ms' : '—') + '</span></span>';
+            html += '<span class="muted small" style="font-size:11px;">Buf: <span id="vc-buf-' + e.id + '">' + (p.bufferedMs != null ? p.bufferedMs + 'ms' : '—') + '</span></span>';
             html += '</div>';
             // Settings panel (hidden by default)
             html += '<div id="vc-settings-' + e.id + '" style="display:none;background:#0c1016;border-radius:6px;padding:8px 10px;margin-bottom:6px;">';
@@ -385,6 +386,11 @@ function renderEffectControls(e) {
             html += '<div><label class="muted small" style="font-size:10px;">Default Room</label>';
             html += '<input type="text" id="vc-room-' + e.id + '" value="' + esc(s.defaultRoom || '') + '" style="width:100%;font-size:11px;padding:2px 4px;"></div>';
             html += '</div>';
+            // Silence threshold slider
+            html += '<div style="margin-top:4px;">';
+            html += '<label class="muted small" style="font-size:10px;">Silence Thresh <span id="vc-silence-val-' + e.id + '">' + (p.silenceThresholdDb != null ? p.silenceThresholdDb : -50) + ' dB</span></label>';
+            html += '<input type="range" min="-80" max="-20" value="' + (p.silenceThresholdDb != null ? p.silenceThresholdDb : -50) + '" data-key="silenceThresholdDb" data-caption="vc-silence-val-' + e.id + '" data-format=" dB" style="width:100%;">';
+            html += '</div>';
             html += '<button class="btn-small btn-primary" onclick="saveVcSettings(' + e.id + ')" style="margin-top:4px;">💾 Save</button>';
             html += '</div>';
             // Volume meters
@@ -397,7 +403,7 @@ function renderEffectControls(e) {
             html += '<div style="flex:1;">';
             html += '<div class="muted small" style="font-size:10px;margin-bottom:2px;">Send <span id="vc-out-peak-' + e.id + '">—</span></div>';
             html += '<div style="height:8px;background:#1a1f2b;border-radius:3px;overflow:hidden;">';
-            html += '<div id="vc-out-bar-' + e.id + '" style="height:100%;width:0%;background:#60a5fa;border-radius:3px;transition:width 0.3s;"></div>';
+            html += '<div id="vc-out-bar-' + e.id + '" style="height:100%;width:0%;background:#a78bfa;border-radius:3px;transition:width 0.3s;"></div>';
             html += '</div></div>';
             html += '</div>';
             break;
@@ -514,7 +520,7 @@ function toggleConnected(id) {
     var newConnected = !currentlyConnected;
     post('/api/audio/effects/' + id, { connected: newConnected ? 1 : 0 }).then(function() {
         btn.setAttribute('data-connected', newConnected ? '1' : '0');
-        btn.textContent = newConnected ? '🔌 Connected' : '🔌 Disconnected';
+        btn.textContent = newConnected ? '🔌 Disconnect' : '🔌 Connect';
         btn.className = 'btn-small ' + (newConnected ? 'btn-good' : 'btn-warning') + ' vc-connect-btn';
         log('VC: ' + (newConnected ? 'connected' : 'disconnected'), newConnected ? '#4ade80' : '#fbbf24');
         // Refresh chain to get updated clientId/ping
@@ -905,10 +911,12 @@ setInterval(function() {
             var p = e.params || {};
             var inPeak = p.inPeakDb;
             var outPeak = p.outPeakDb;
+            var bufMs = p.bufferedMs;
             var inEl = document.getElementById('vc-in-peak-' + e.id);
             var outEl = document.getElementById('vc-out-peak-' + e.id);
             var inBar = document.getElementById('vc-in-bar-' + e.id);
             var outBar = document.getElementById('vc-out-bar-' + e.id);
+            var bufEl = document.getElementById('vc-buf-' + e.id);
             if (inEl && inPeak != null && inPeak > -Infinity) {
                 inEl.textContent = inPeak.toFixed(1) + ' dB';
                 var inPct = Math.max(0, Math.min(100, Math.round((inPeak + 60) / 60 * 100)));
@@ -918,6 +926,9 @@ setInterval(function() {
                 outEl.textContent = outPeak.toFixed(1) + ' dB';
                 var outPct = Math.max(0, Math.min(100, Math.round((outPeak + 60) / 60 * 100)));
                 if (outBar) outBar.style.width = outPct + '%';
+            }
+            if (bufEl && bufMs != null) {
+                bufEl.textContent = bufMs + 'ms';
             }
         });
     }).catch(function() {});

@@ -15,15 +15,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * Server-side voice chat room state with mix-minus broadcast.
  * <p>
  * Each room holds a set of {@link VcClientSession} participants and performs
- * tick-based mixing using triple buffering:
+ * tick-based mixing using per-client {@link VcPlayoutBuffer}s:
  * </p>
  * <ol>
- *   <li>Swap Buffer 1 → Buffer 2 for all participants, reset Buffer 1</li>
- *   <li>Sum all participants' Buffer 2 frames (skip null/muted)</li>
+ *   <li>Pull one frame from each participant's playout buffer</li>
+ *   <li>Sum all participants' frames (skip null/muted)</li>
  *   <li>For each participant, compute mix-minus (sum minus own frame)</li>
  *   <li>Hard clip to [-1.0, 1.0]</li>
- *   <li>Write to Buffer 3 and send individual mix as AUDIO frame</li>
- *   <li>Increment send sequence numbers</li>
+ *   <li>Send individual mix as AUDIO frame</li>
  * </ol>
  */
 public class VcRoom {
@@ -105,7 +104,9 @@ public class VcRoom {
     /**
      * Perform one tick of mix-minus mixing and broadcast.
      * <p>
-     * This is called by the tick scheduler every 10 ms.
+     * This is called by the tick scheduler every tick interval (default 10 ms).
+     * Each participant's audio is pulled from their {@link VcPlayoutBuffer},
+     * which smooths out bursty frame arrival.
      * </p>
      */
     public void mixAndBroadcast() {
@@ -113,23 +114,25 @@ public class VcRoom {
             return;
         }
 
-        // 1. Swap Buffer 1 → Buffer 2 for all participants, reset Buffer 1
-        for (VcClientSession p : participants) {
-            p.swapToProcessing();
-        }
+        // 1. Pull one frame from each participant's playout buffer
+        //    (null = not ready yet or underrun — skip in mix)
+        float[][] frames = new float[participants.size()][];
+        VcClientSession[] sessionArray = participants.toArray(new VcClientSession[0]);
 
-        // 2. Sum all participants' Buffer 2 frames (skip null/muted)
         float[] mixSum = new float[frameSize];
         int activeCount = 0;
 
-        for (VcClientSession p : participants) {
+        for (int i = 0; i < sessionArray.length; i++) {
+            VcClientSession p = sessionArray[i];
             if (p.isMuted()) {
+                frames[i] = null;
                 continue;
             }
-            float[] frame = p.getProcessingFrame();
+            float[] frame = p.getNextFrame();
+            frames[i] = frame;
             if (frame != null) {
-                for (int i = 0; i < frameSize; i++) {
-                    mixSum[i] += frame[i];
+                for (int j = 0; j < frameSize; j++) {
+                    mixSum[j] += frame[j];
                 }
                 activeCount++;
             }
@@ -152,38 +155,36 @@ public class VcRoom {
             }
         }
 
-        // 3. For each participant, compute mix-minus (sum minus own frame)
-        // 4. Hard clip to [-1.0, 1.0]
-        // 5. Write to Buffer 3 and send
-        for (VcClientSession p : participants) {
+        // 2. For each participant, compute mix-minus (sum minus own frame)
+        // 3. Hard clip to [-1.0, 1.0]
+        // 4. Send individual mix
+        for (int i = 0; i < sessionArray.length; i++) {
+            VcClientSession p = sessionArray[i];
             float[] mixMinus = new float[frameSize];
 
             if (activeCount > 0) {
                 // Start with the full mix sum
                 System.arraycopy(mixSum, 0, mixMinus, 0, frameSize);
 
-                // Subtract this participant's own frame (if not muted and present)
-                if (!p.isMuted()) {
-                    float[] ownFrame = p.getProcessingFrame();
-                    if (ownFrame != null) {
-                        for (int i = 0; i < frameSize; i++) {
-                            mixMinus[i] -= ownFrame[i];
-                        }
+                // Subtract this participant's own frame (if present)
+                float[] ownFrame = frames[i];
+                if (ownFrame != null) {
+                    for (int j = 0; j < frameSize; j++) {
+                        mixMinus[j] -= ownFrame[j];
                     }
                 }
             }
 
             // Hard clip
-            for (int i = 0; i < frameSize; i++) {
-                if (mixMinus[i] > 1.0f) mixMinus[i] = 1.0f;
-                else if (mixMinus[i] < -1.0f) mixMinus[i] = -1.0f;
+            for (int j = 0; j < frameSize; j++) {
+                if (mixMinus[j] > 1.0f) mixMinus[j] = 1.0f;
+                else if (mixMinus[j] < -1.0f) mixMinus[j] = -1.0f;
             }
 
-            // 6. Send individual mix from Buffer 3
+            // Send individual mix
             try {
                 p.sendOutput(mixMinus);
             } catch (Exception e) {
-                // Backpressure detection — detect and log for now
                 LOG.warnf("VC: send failure to %s in room '%s': %s",
                         p.getNickname(), name, e.getMessage());
             }

@@ -23,8 +23,13 @@ import java.util.Map;
  * </p>
  * <p>
  * When connected, the effect sends outgoing audio to the VC server (chunked
- * into 480-sample frames) and blends received remote audio into the output
- * using the standard dry/wet mix.
+ * into frameSize samples per frame) and blends received remote audio into
+ * the output using the standard dry/wet mix.
+ * </p>
+ * <p>
+ * <b>Silence-gated catch-up:</b> When the adaptive jitter buffer has
+ * accumulated delay (> 2× tick interval) AND the local input is below
+ * {@code silenceThresholdDb}, frames are aggressively drained to catch up.
  * </p>
  */
 public class VcClientEffect implements AudioEffect {
@@ -37,12 +42,13 @@ public class VcClientEffect implements AudioEffect {
     private String clientId;
     private volatile long lastPingMs = -1;
 
-    // Send accumulation buffer for chunking into 480-sample frames
-    private final float[] sendAccum = new float[VcFrame.FRAME_SAMPLES];
+    // Send accumulation buffer — sized after handshake
+    private float[] sendAccum = new float[VcFrame.FRAME_SAMPLES];
     private int sendAccumPos = 0;
+    private int frameSize = VcFrame.FRAME_SAMPLES; // updated after handshake
 
     // Ring buffer for received remote audio
-    private final float[] remoteBuffer = new float[VcFrame.FRAME_SAMPLES * 32]; // ~320ms capacity
+    private float[] remoteBuffer = new float[VcFrame.FRAME_SAMPLES * 32]; // ~320ms capacity
     private int remoteReadPos = 0;
     private int remoteWritePos = 0;
 
@@ -56,6 +62,12 @@ public class VcClientEffect implements AudioEffect {
     private int serverPort;
     private String nickname;
     private String defaultRoom;
+
+    // ── Silence-gated catch-up ─────────────────────────────────────
+    /** Silence threshold in dB. Local input below this triggers catch-up. */
+    private double silenceThresholdDb = -50.0;
+    /** Max buffered age in ms before forced drop. */
+    private long maxBufferMs = 3000;
 
     // ── Metering ────────────────────────────────────────────────────
     private final MeterEngine inMeter = new MeterEngine();
@@ -73,18 +85,32 @@ public class VcClientEffect implements AudioEffect {
         if (bypass) return;
         if (!connected || vcClient == null) return;
 
-        // 1. Send: copy samples into sendAccum, chunking into 480-sample frames
+        // 1. Send: copy samples into sendAccum, chunking into frameSize frames
         // Feed outgoing meter before chunking
         outMeter.feed(samples, count);
         for (int i = 0; i < count; i++) {
             sendAccum[sendAccumPos++] = samples[i];
-            if (sendAccumPos == VcFrame.FRAME_SAMPLES) {
-                vcClient.sendAudio(java.util.Arrays.copyOf(sendAccum, VcFrame.FRAME_SAMPLES));
+            if (sendAccumPos == frameSize) {
+                vcClient.sendAudio(java.util.Arrays.copyOf(sendAccum, frameSize));
                 sendAccumPos = 0;
             }
         }
 
-        // 2. Receive: drain ALL available remote audio from jitter buffer
+        // 2. Silence-gated catch-up: if local input is silent AND buffer has
+        //    accumulated more than 2× tick interval, drain excess frames.
+        double localRms = computeRms(samples, count);
+        double localRmsDb = localRms > 0 ? 20.0 * Math.log10(localRms) : Double.NEGATIVE_INFINITY;
+        int tickIntervalMs = frameSize / 48; // 48 kHz → ms per frame
+        if (localRmsDb < silenceThresholdDb && vcClient.getBufferedMs() > 2L * tickIntervalMs) {
+            int dropped = vcClient.catchUp();
+            if (dropped > 0 && LOG.isDebugEnabled()) {
+                LOG.debug("VcClientEffect: silence-gated catch-up dropped " + dropped
+                        + " frames (localRms=" + String.format("%.1f", localRmsDb)
+                        + " dB, buffered=" + vcClient.getBufferedMs() + " ms)");
+            }
+        }
+
+        // 3. Receive: drain ALL available remote audio from jitter buffer
         float[] remoteFrame;
         while ((remoteFrame = vcClient.receiveAudio()) != null && remoteFrame.length > 0) {
             boolean allSilent = true;
@@ -112,7 +138,7 @@ public class VcClientEffect implements AudioEffect {
             meterSampleCount = 0;
         }
 
-        // 3. Blend: output = dry * (1 - mix) + remote * mix
+        // 4. Blend: output = dry * (1 - mix) + remote * mix
         float wetF = (float) (mix / 100.0);
         float dryF = 1.0f - wetF;
 
@@ -133,6 +159,17 @@ public class VcClientEffect implements AudioEffect {
         }
     }
 
+    /**
+     * Compute RMS of a sample buffer (returns linear amplitude, not dB).
+     */
+    private double computeRms(float[] samples, int count) {
+        double sumSq = 0.0;
+        for (int i = 0; i < count; i++) {
+            sumSq += (double) samples[i] * samples[i];
+        }
+        return Math.sqrt(sumSq / count);
+    }
+
     @Override
     public void setParam(String key, double value) {
         switch (key) {
@@ -144,6 +181,7 @@ public class VcClientEffect implements AudioEffect {
                 }
             }
             case "mix" -> setMix(value);
+            case "silenceThresholdDb" -> silenceThresholdDb = Math.max(-80, Math.min(-20, value));
         }
     }
 
@@ -174,6 +212,8 @@ public class VcClientEffect implements AudioEffect {
             case "connected" -> connected ? 1 : 0;
             case "mix" -> mix;
             case "pingMs" -> lastPingMs;
+            case "silenceThresholdDb" -> silenceThresholdDb;
+            case "bufferedMs" -> vcClient != null ? vcClient.getBufferedMs() : 0;
             case "inPeakDb" -> {
                 Double v = inMeter.getPeakDb();
                 yield v != null ? v : Double.NEGATIVE_INFINITY;
@@ -204,6 +244,8 @@ public class VcClientEffect implements AudioEffect {
         m.put("connected", connected ? 1.0 : 0.0);
         m.put("mix", (double) mix);
         m.put("pingMs", (double) lastPingMs);
+        m.put("silenceThresholdDb", silenceThresholdDb);
+        m.put("bufferedMs", vcClient != null ? (double) vcClient.getBufferedMs() : 0.0);
         Double inPeak = inMeter.getPeakDb();
         m.put("inPeakDb", inPeak != null ? inPeak : Double.NEGATIVE_INFINITY);
         Double outPeak = outMeter.getPeakDb();
@@ -233,6 +275,7 @@ public class VcClientEffect implements AudioEffect {
         serverPort = config.getValue("micprocessor.vc.client.server-port", Integer.class);
         nickname = config.getValue("micprocessor.vc.client.nickname", String.class);
         defaultRoom = config.getOptionalValue("micprocessor.vc.client.default-room", String.class).orElse("general");
+        maxBufferMs = config.getOptionalValue("micprocessor.vc.client.max-buffer-ms", Long.class).orElse(3000L);
     }
 
     /**
@@ -253,8 +296,18 @@ public class VcClientEffect implements AudioEffect {
             vcClient.connect();
             connected = true;
             clientId = vcClient.getClientId();
+            frameSize = vcClient.getFrameSize();
 
-            LOG.infof("VcClientEffect: connected — clientId=%s, host=%s:%d", clientId, serverHost, serverPort);
+            // Resize send accumulation buffer to match server frame size
+            if (frameSize != VcFrame.FRAME_SAMPLES) {
+                sendAccum = new float[frameSize];
+                sendAccumPos = 0;
+                remoteBuffer = new float[frameSize * 32];
+                remoteReadPos = 0;
+                remoteWritePos = 0;
+            }
+
+            LOG.infof("VcClientEffect: connected — clientId=%s, host=%s:%d, frameSize=%d", clientId, serverHost, serverPort, frameSize);
 
             // Auto-join default room if configured (wait for ACK)
             if (defaultRoom != null && !defaultRoom.isBlank()) {
@@ -322,7 +375,6 @@ public class VcClientEffect implements AudioEffect {
                 vcClient.ping();
                 // The ping sends a CONTROL frame; the ACK comes back asynchronously.
                 // We measure round-trip by checking when the ACK arrives.
-                // For simplicity, we use a short sleep and check if the ACK completed.
                 // The VcClient stores pending ACKs in a ConcurrentHashMap.
                 // We can't easily get the future here, so we just record the send time
                 // and let the next ping cycle check if we got a response.

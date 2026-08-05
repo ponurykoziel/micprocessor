@@ -24,8 +24,8 @@ public class JitterBuffer {
     /** Ring buffer capacity (number of frames). */
     public static final int CAPACITY = 3;
 
-    private final float[][] buffer;
-    private final int frameSize;
+    private float[][] buffer;
+    private int frameSize;
     private final ReentrantLock lock = new ReentrantLock();
 
     private int writePos = 0;
@@ -140,6 +140,24 @@ public class JitterBuffer {
             writePos = 0;
             readPos = 0;
             count = 0;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * Resize the buffer for a new frame size. Clears all buffered data.
+     *
+     * @param newFrameSize new samples per frame
+     */
+    public void resize(int newFrameSize) {
+        lock.lock();
+        try {
+            this.frameSize = newFrameSize;
+            this.buffer = new float[CAPACITY][newFrameSize];
+            this.writePos = 0;
+            this.readPos = 0;
+            this.count = 0;
         } finally {
             lock.unlock();
         }

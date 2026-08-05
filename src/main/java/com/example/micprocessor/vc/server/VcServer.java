@@ -46,8 +46,6 @@ public class VcServer implements VcServerConnectionHandler {
 
     private static final Logger LOG = Logger.getLogger(VcServer.class);
 
-    /** Tick interval in milliseconds (10 ms = 100 Hz). */
-    private static final long TICK_INTERVAL_MS = 10;
     /** Heartbeat timeout in milliseconds (30 seconds). */
     private static final long HEARTBEAT_TIMEOUT_MS = 30_000;
 
@@ -94,8 +92,12 @@ public class VcServer implements VcServerConnectionHandler {
             return;
         }
 
-        LOG.infof("VC server starting (maxClients=%d, maxClientsPerRoom=%d, protocolVersion=%d)",
-                config.getMaxClients(), config.getMaxClientsPerRoom(), config.getProtocolVersion());
+        int tickMs = config.getTickIntervalMs();
+        int frameSamples = config.getFrameSamples();
+
+        LOG.infof("VC server starting (maxClients=%d, maxClientsPerRoom=%d, protocolVersion=%d, tickInterval=%dms, frameSize=%d)",
+                config.getMaxClients(), config.getMaxClientsPerRoom(), config.getProtocolVersion(),
+                tickMs, frameSamples);
 
         tickExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "vc-tick-scheduler");
@@ -103,20 +105,20 @@ public class VcServer implements VcServerConnectionHandler {
             return t;
         });
 
-        tickExecutor.scheduleAtFixedRate(this::tick, TICK_INTERVAL_MS, TICK_INTERVAL_MS, TimeUnit.MILLISECONDS);
+        tickExecutor.scheduleAtFixedRate(this::tick, tickMs, tickMs, TimeUnit.MILLISECONDS);
 
         running = true;
 
         // Create default room so clients have somewhere to go
         if (!rooms.containsKey("general")) {
-            VcRoom general = new VcRoom("general", "General", VcFrame.FRAME_SAMPLES);
+            VcRoom general = new VcRoom("general", "General", frameSamples);
             rooms.put("general", general);
             event("room", "created", "Default room 'General' (general) created");
             LOG.info("VC: default room 'General' created");
         }
 
-        event("server", "started", "VC server started — tick scheduler running at 10ms interval");
-        LOG.info("VC server started — tick scheduler running at 10ms interval");
+        event("server", "started", "VC server started — tick scheduler running at " + tickMs + "ms interval");
+        LOG.infof("VC server started — tick scheduler running at %dms interval", tickMs);
     }
 
     /**
@@ -244,16 +246,17 @@ public class VcServer implements VcServerConnectionHandler {
             return;
         }
 
+        int frameSamples = config.getFrameSamples();
         String clientId = String.format("%08x", clientIdCounter.incrementAndGet());
         VcClientSession session = new VcClientSession(clientId, hs.nickname(), transport,
-                VcFrame.FRAME_SAMPLES);
+                frameSamples, config.getPlayoutCapacity(), config.getPlayoutPredelayFrames());
         sessions.put(clientId, session);
 
-        LOG.infof("VC: handshake OK — clientId=%s, nickname=%s", clientId, hs.nickname());
+        LOG.infof("VC: handshake OK — clientId=%s, nickname=%s, frameSize=%d", clientId, hs.nickname(), frameSamples);
         event("handshake", "ok", hs.nickname() + " handshaked — clientId=" + clientId);
 
         transport.send(VcFrame.encodeHandshakeAck(clientId,
-                VcFrame.SAMPLE_RATE, VcFrame.CHANNELS, VcFrame.FRAME_SAMPLES));
+                VcFrame.SAMPLE_RATE, VcFrame.CHANNELS, frameSamples));
     }
 
     /**
@@ -349,7 +352,7 @@ public class VcServer implements VcServerConnectionHandler {
                 }
                 String roomName = extractJsonField(ctrl.jsonBody(), "name");
                 String roomId = UUID.randomUUID().toString().substring(0, 8);
-                VcRoom room = new VcRoom(roomId, roomName, VcFrame.FRAME_SAMPLES);
+                VcRoom room = new VcRoom(roomId, roomName, config.getFrameSamples());
                 rooms.put(roomId, room);
                 LOG.infof("VC: room created — id=%s, name=%s", roomId, roomName);
                 event("room", "created", "Room '" + roomName + "' created (" + roomId + ") by " + session.getNickname());

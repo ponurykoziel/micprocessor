@@ -35,11 +35,12 @@
                         <th>Nickname</th>
                         <th>Room</th>
                         <th>Muted</th>
+                        <th>Playout</th>
                         <th>Last Heartbeat</th>
                     </tr>
                 </thead>
                 <tbody id="vc-sessions">
-                    <tr><td colspan="5" class="muted">No clients connected</td></tr>
+                    <tr><td colspan="6" class="muted">No clients connected</td></tr>
                 </tbody>
             </table>
         </div>
@@ -110,14 +111,18 @@ function refresh() {
         document.getElementById('vc-config').innerHTML =
             'Max clients: ' + cfg.maxClients + '<br>' +
             'Max per room: ' + cfg.maxClientsPerRoom + '<br>' +
-            'Protocol version: ' + cfg.protocolVersion;
+            'Protocol version: ' + cfg.protocolVersion + '<br>' +
+            'Tick interval: ' + (cfg.tickIntervalMs || 10) + 'ms<br>' +
+            'Frame size: ' + (cfg.frameSamples || 480) + ' samples<br>' +
+            'Playout capacity: ' + (cfg.playoutCapacity || 10) + ' frames<br>' +
+            'Playout predelay: ' + (cfg.playoutPredelayFrames || 3) + ' frames';
     }).catch(function() {});
 
     // Sessions
     fetch('/api/vc/sessions').then(function(r) { return r.json(); }).then(function(sessions) {
         var tbody = document.getElementById('vc-sessions');
         if (!sessions || sessions.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="muted">No clients connected</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="6" class="muted">No clients connected</td></tr>';
             return;
         }
         var html = '';
@@ -127,6 +132,7 @@ function refresh() {
             html += '<td>' + esc(s.nickname) + '</td>';
             html += '<td>' + esc(s.room) + '</td>';
             html += '<td>' + (s.muted ? '🔇 Muted' : '🔊 Live') + '</td>';
+            html += '<td>' + (s.playoutReady ? '✅ ' + s.playoutBuffered : '⏳ ' + s.playoutBuffered) + '</td>';
             html += '<td>' + (s.lastHeartbeatSec != null ? s.lastHeartbeatSec.toFixed(1) + 's ago' : '—') + '</td>';
             html += '</tr>';
         });

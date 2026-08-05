@@ -119,11 +119,13 @@ public final class VcFrame {
      * Encode an AUDIO frame.
      *
      * @param seqNum  sequence number (0–1000, wraps at 1001)
-     * @param samples float32 PCM samples (expected 480 for v1)
+     * @param samples float32 PCM samples (any size — frame is dynamic)
      * @return encoded frame bytes
      */
     public static byte[] encodeAudioFrame(int seqNum, float[] samples) {
-        byte[] buf = new byte[AUDIO_FRAME_BYTES];
+        int payloadBytes = samples.length * 4;
+        int totalBytes = 1 + 2 + payloadBytes; // type + seq + payload
+        byte[] buf = new byte[totalBytes];
         ByteBuffer bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN);
         bb.put(TYPE_AUDIO);
         bb.putShort((short) (seqNum % SEQ_WRAP));
@@ -138,17 +140,19 @@ public final class VcFrame {
      *
      * @param seqNum  sequence number
      * @param samples float32 PCM samples
-     * @param target  pre-allocated buffer (must be ≥ AUDIO_FRAME_BYTES)
+     * @param target  pre-allocated buffer (must be ≥ 1+2+samples.length×4)
      * @return the number of bytes written
      */
     public static int encodeAudioFrame(int seqNum, float[] samples, byte[] target) {
+        int payloadBytes = samples.length * 4;
+        int totalBytes = 1 + 2 + payloadBytes;
         ByteBuffer bb = ByteBuffer.wrap(target).order(ByteOrder.LITTLE_ENDIAN);
         bb.put(TYPE_AUDIO);
         bb.putShort((short) (seqNum % SEQ_WRAP));
         for (float s : samples) {
             bb.putFloat(s);
         }
-        return AUDIO_FRAME_BYTES;
+        return totalBytes;
     }
 
     // ── CONTROL ────────────────────────────────────────────────────

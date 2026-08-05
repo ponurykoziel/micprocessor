@@ -16,8 +16,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   <li>Nickname (from handshake)</li>
  *   <li>Transport (for sending frames back to the client)</li>
  *   <li>Current room (nullable — client may not be in a room yet)</li>
- *   <li>Triple-buffered frame storage for tick-based mixing</li>
- *   <li>Send/receive sequence numbers</li>
+ *   <li>{@link VcPlayoutBuffer} — smooths bursty frame arrival</li>
+ *   <li>Send sequence number</li>
  *   <li>Mute flag and heartbeat timestamp</li>
  * </ul>
  * </p>
@@ -32,13 +32,8 @@ public class VcClientSession {
 
     private VcRoom currentRoom;
 
-    // ── Triple-buffered frame storage ──────────────────────────────
-    /** Buffer 1: incoming frame slot, written by onAudioFrame handler. */
-    private float[] incomingFrame;
-    /** Buffer 2: processing buffer, swapped from Buffer 1 at each tick. */
-    private float[] processingFrame;
-    /** Buffer 3: output buffer — the mixed result to send back. */
-    private float[] outputFrame;
+    /** Playout buffer — absorbs jitter, feeds the tick scheduler at a steady rate. */
+    private final VcPlayoutBuffer playoutBuffer;
 
     private final AtomicInteger sendSeq = new AtomicInteger(0);
     private volatile boolean muted = false;
@@ -49,15 +44,23 @@ public class VcClientSession {
      * @param nickname client nickname from handshake
      * @param transport per-connection transport
      * @param frameSize samples per frame (480 for protocol v1)
+     * @param playoutCapacity max frames in the playout ring buffer
+     * @param playoutPredelayFrames minimum frames before playback starts
      */
-    public VcClientSession(String clientId, String nickname, VcServerTransport transport, int frameSize) {
+    public VcClientSession(String clientId, String nickname, VcServerTransport transport,
+                           int frameSize, int playoutCapacity, int playoutPredelayFrames) {
         this.clientId = clientId;
         this.nickname = nickname;
         this.transport = transport;
-        this.incomingFrame = new float[frameSize];
-        this.processingFrame = null;
-        this.outputFrame = new float[frameSize];
+        this.playoutBuffer = new VcPlayoutBuffer(frameSize, playoutCapacity, playoutPredelayFrames);
         this.lastHeartbeat = System.currentTimeMillis();
+    }
+
+    /**
+     * Convenience constructor with default playout buffer settings.
+     */
+    public VcClientSession(String clientId, String nickname, VcServerTransport transport, int frameSize) {
+        this(clientId, nickname, transport, frameSize, 100, 10);
     }
 
     // ── Audio frame handling ───────────────────────────────────────
@@ -65,46 +68,40 @@ public class VcClientSession {
     /**
      * Handle an incoming audio frame from this client.
      * Called by the message handler thread when an AUDIO frame arrives.
+     * Writes into the playout buffer for smooth, steady consumption.
      *
      * @param samples float32 PCM samples
      */
     public void onAudioFrame(float[] samples) {
-        synchronized (this) {
-            System.arraycopy(samples, 0, incomingFrame, 0,
-                    Math.min(samples.length, incomingFrame.length));
-        }
+        playoutBuffer.write(samples);
     }
 
     /**
-     * Swap Buffer 1 → Buffer 2 and reset Buffer 1.
-     * Called by the tick scheduler at the start of each mix cycle.
-     */
-    public synchronized void swapToProcessing() {
-        processingFrame = incomingFrame;
-        incomingFrame = new float[incomingFrame.length];
-    }
-
-    /**
-     * Get the current processing frame (Buffer 2).
-     * Returns null if no frame has been received since the last swap.
+     * Get the next audio frame from the playout buffer for mixing.
+     * Called by the tick scheduler. Returns null if the buffer hasn't
+     * reached the predelay threshold yet, or if it's empty (underrun).
      *
-     * @return processing frame or null
+     * @return audio frame or null
      */
-    public synchronized float[] getProcessingFrame() {
-        return processingFrame;
+    public float[] getNextFrame() {
+        return playoutBuffer.read();
     }
 
     /**
-     * Write the mixed output frame to Buffer 3 and send it to the client.
+     * @return true if the playout buffer has reached the predelay threshold
+     */
+    public boolean isPlayoutReady() {
+        return playoutBuffer.isReady();
+    }
+
+    /**
+     * Write the mixed output frame and send it to the client.
      *
      * @param mixedSamples the mix-minus output for this client
      */
     public void sendOutput(float[] mixedSamples) {
-        System.arraycopy(mixedSamples, 0, outputFrame, 0,
-                Math.min(mixedSamples.length, outputFrame.length));
-
         int seq = sendSeq.getAndUpdate(s -> (s + 1) % VcFrame.SEQ_WRAP);
-        byte[] frame = VcFrame.encodeAudioFrame(seq, outputFrame);
+        byte[] frame = VcFrame.encodeAudioFrame(seq, mixedSamples);
         transport.send(frame);
     }
 
@@ -190,6 +187,13 @@ public class VcClientSession {
      */
     public VcServerTransport getTransport() {
         return transport;
+    }
+
+    /**
+     * @return the playout buffer for monitoring
+     */
+    public VcPlayoutBuffer getPlayoutBuffer() {
+        return playoutBuffer;
     }
 
     // ── Identity ───────────────────────────────────────────────────

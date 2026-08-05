@@ -38,7 +38,11 @@ public class VcServerResource {
         s.put("config", Map.of(
             "maxClients", vcServerConfig.getMaxClients(),
             "maxClientsPerRoom", vcServerConfig.getMaxClientsPerRoom(),
-            "protocolVersion", vcServerConfig.getProtocolVersion()
+            "protocolVersion", vcServerConfig.getProtocolVersion(),
+            "tickIntervalMs", vcServerConfig.getTickIntervalMs(),
+            "frameSamples", vcServerConfig.getFrameSamples(),
+            "playoutCapacity", vcServerConfig.getPlayoutCapacity(),
+            "playoutPredelayFrames", vcServerConfig.getPlayoutPredelayFrames()
         ));
         return Response.ok(s).build();
     }
@@ -57,6 +61,8 @@ public class VcServerResource {
             m.put("connected", session.isConnected());
             long ageMs = System.currentTimeMillis() - session.getLastHeartbeat();
             m.put("lastHeartbeatSec", ageMs / 1000.0);
+            m.put("playoutReady", session.isPlayoutReady());
+            m.put("playoutBuffered", session.getPlayoutBuffer().available());
             list.add(m);
         }
         return Response.ok(list).build();

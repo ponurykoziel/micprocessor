@@ -46,6 +46,7 @@ class VcServerClientIntegrationTest {
         setField(config, "maxClients", 32);
         setField(config, "maxClientsPerRoom", 8);
         setField(config, "protocolVersion", 1);
+        setField(config, "tickIntervalMs", 10);
 
         setField(s, "config", config);
         setField(s, "vcEnabled", true);
