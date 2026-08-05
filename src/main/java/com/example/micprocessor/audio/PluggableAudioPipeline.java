@@ -22,7 +22,7 @@ public class PluggableAudioPipeline implements AudioPipeline {
 
     private static final Logger LOG = Logger.getLogger(PluggableAudioPipeline.class);
     private static final int BUFFER_FRAMES = 1024;
-    private static final String WEB_DEVICE_NAME = "Web (browser)";
+    private static final String WEB_DEVICE_NAME = "Browser (Web Audio API)";
 
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean muted = new AtomicBoolean(false);
@@ -83,7 +83,7 @@ public class PluggableAudioPipeline implements AudioPipeline {
 
     private static void appendWebDevice(List<Map<String, String>> devices, String kind) {
         Map<String, String> web = new LinkedHashMap<>();
-        web.put("name", "Web (browser)");
+        web.put("name", "Browser (Web Audio API)");
         web.put("description", "Browser " + kind + " via Web Audio API");
         web.put("vendor", "MicProcessor Web Audio");
         devices.add(web);

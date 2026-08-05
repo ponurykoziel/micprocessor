@@ -68,6 +68,6 @@ public class WebAudioSink implements AudioSink {
 
     @Override
     public String getName() {
-        return "Web (browser)";
+        return "Browser (Web Audio API)";
     }
 }

@@ -7,11 +7,14 @@ import com.example.micprocessor.websocket.WebAudioSessionRegistry;
  * <p>
  * Samples arrive on the WebSocket thread and are pushed into a
  * concurrent ring buffer. The pipeline thread polls from this buffer.
- * If the buffer runs dry, the source outputs silence (no blocking —
- * the pipeline must keep running).
+ * If the buffer runs dry, the source sleeps briefly to avoid a
+ * busy-wait spin loop — the pipeline must keep running but shouldn't
+ * burn CPU when no browser has connected yet.
  * </p>
  */
 public class WebAudioSource implements AudioSource {
+
+    private static final int NO_DATA_SLEEP_MS = 10;
 
     private final WebAudioSessionRegistry registry;
     private AudioFormatSpec format;
@@ -48,7 +51,16 @@ public class WebAudioSource implements AudioSource {
 
         float[] chunk = registry.pollInput();
         if (chunk == null) {
-            // No data — output silence, keep pipeline alive
+            // No browser connected yet — sleep to avoid busy-wait spin.
+            // The user must click "🎤 Grant Mic" (or "🔗 Both") to open
+            // a WebSocket and start streaming audio from the browser.
+            try {
+                Thread.sleep(NO_DATA_SLEEP_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return -1;
+            }
+            // Output silence while waiting
             for (int i = 0; i < buffer.length; i++) {
                 buffer[i] = 0f;
             }
@@ -71,6 +83,6 @@ public class WebAudioSource implements AudioSource {
 
     @Override
     public String getName() {
-        return "Web (browser)";
+        return "Browser (Web Audio API)";
     }
 }

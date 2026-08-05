@@ -1,5 +1,6 @@
 (function() {
     var muted = false;
+    var running = false;
     var MAX_HOLD = 8;
     var maxHold = {
         'in-peak':  { buf: new Array(MAX_HOLD).fill(-Infinity), idx: 0 },
@@ -108,19 +109,25 @@
         }).catch(function() {});
     };
 
-    function setRunningState(running) {
+    function setRunningState(isRunning) {
+        running = isRunning;
         var startBtn = document.getElementById('btn-start');
         var stopBtn = document.getElementById('btn-stop');
-        if (running) {
+        var scanBtn = document.getElementById('btn-scan');
+        if (isRunning) {
+            // Start: gray/muted, Stop: red
             startBtn.disabled = true;
             startBtn.className = 'btn btn-primary';
             stopBtn.disabled = false;
             stopBtn.className = 'btn btn-danger';
+            if (scanBtn) { scanBtn.disabled = true; }
         } else {
+            // Start: gold/amber, Stop: gray/muted
             startBtn.disabled = false;
-            startBtn.className = 'btn btn-good';
+            startBtn.className = 'btn btn-warning';
             stopBtn.disabled = true;
             stopBtn.className = 'btn btn-primary';
+            if (scanBtn) { scanBtn.disabled = false; }
         }
     }
 
@@ -181,6 +188,14 @@
     document.getElementById('volume').addEventListener('input', function() {
         document.getElementById('volume-val').textContent = this.value + '%';
         setVolume(this.value);
+    });
+
+    // Combobox change → auto-stop (changing devices while running is undefined)
+    document.getElementById('input-device').addEventListener('change', function() {
+        if (running) { stopPipeline(); }
+    });
+    document.getElementById('output-device').addEventListener('change', function() {
+        if (running) { stopPipeline(); }
     });
 
     // ── Init ──────────────────────────────────────────────
