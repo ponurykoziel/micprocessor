@@ -103,7 +103,7 @@ class VcServerTest {
     @DisplayName("Room and session can be created and linked")
     void roomSessionLinking() {
         MockVcServerTransport transport = new MockVcServerTransport("127.0.0.1:9999");
-        VcClientSession session = new VcClientSession("c1", "alice", transport, 480);
+        VcClientSession session = new VcClientSession("c1", "alice", transport, 480, 100, 3);
         VcRoom room = new VcRoom("room1", "Test Room", 480);
 
         session.joinRoom(room);
@@ -138,9 +138,9 @@ class VcServerTest {
         MockVcServerTransport t2 = new MockVcServerTransport("127.0.0.1:2");
         MockVcServerTransport t3 = new MockVcServerTransport("127.0.0.1:3");
 
-        VcClientSession s1 = new VcClientSession("c1", "alice", t1, 480);
-        VcClientSession s2 = new VcClientSession("c2", "bob", t2, 480);
-        VcClientSession s3 = new VcClientSession("c3", "carol", t3, 480);
+        VcClientSession s1 = new VcClientSession("c1", "alice", t1, 480, 100, 3);
+        VcClientSession s2 = new VcClientSession("c2", "bob", t2, 480, 100, 3);
+        VcClientSession s3 = new VcClientSession("c3", "carol", t3, 480, 100, 3);
 
         VcRoom room = new VcRoom("room1", "Test", 480);
         room.addParticipant(s1);

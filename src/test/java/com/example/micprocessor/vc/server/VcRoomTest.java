@@ -298,6 +298,7 @@ class VcRoomTest {
     // ── Helper ────────────────────────────────────────────────────
 
     private VcClientSession createSession(String id, String nickname) {
-        return new VcClientSession(id, nickname, new MockVcServerTransport("127.0.0.1:" + id.hashCode()), 480);
+        return new VcClientSession(id, nickname, new MockVcServerTransport("127.0.0.1:" + id.hashCode()),
+                480, 100, 3); // predelay=3 for testability
     }
 }

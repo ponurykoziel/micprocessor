@@ -21,7 +21,7 @@ class VcClientSessionTest {
     @BeforeEach
     void setUp() {
         transport = new MockVcServerTransport("127.0.0.1:5000");
-        session = new VcClientSession("client001", "alice", transport, 480);
+        session = new VcClientSession("client001", "alice", transport, 480, 100, 3); // predelay=3 for testability
     }
 
     // ── Construction ───────────────────────────────────────────────
