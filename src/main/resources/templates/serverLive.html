@@ -393,17 +393,17 @@ function renderEffectControls(e) {
             html += '</div>';
             html += '<button class="btn-small btn-primary" onclick="saveVcSettings(' + e.id + ')" style="margin-top:4px;">💾 Save</button>';
             html += '</div>';
-            // Volume meters
+            // Volume meters — Send (local→VC) then Recv (VC→local)
             html += '<div style="display:flex;gap:12px;margin-top:4px;">';
-            html += '<div style="flex:1;">';
-            html += '<div class="muted small" style="font-size:10px;margin-bottom:2px;">Recv <span id="vc-in-peak-' + e.id + '">—</span></div>';
-            html += '<div style="height:8px;background:#1a1f2b;border-radius:3px;overflow:hidden;">';
-            html += '<div id="vc-in-bar-' + e.id + '" style="height:100%;width:0%;background:#4ade80;border-radius:3px;transition:width 0.3s;"></div>';
-            html += '</div></div>';
             html += '<div style="flex:1;">';
             html += '<div class="muted small" style="font-size:10px;margin-bottom:2px;">Send <span id="vc-out-peak-' + e.id + '">—</span></div>';
             html += '<div style="height:8px;background:#1a1f2b;border-radius:3px;overflow:hidden;">';
             html += '<div id="vc-out-bar-' + e.id + '" style="height:100%;width:0%;background:#a78bfa;border-radius:3px;transition:width 0.3s;"></div>';
+            html += '</div></div>';
+            html += '<div style="flex:1;">';
+            html += '<div class="muted small" style="font-size:10px;margin-bottom:2px;">Recv <span id="vc-in-peak-' + e.id + '">—</span></div>';
+            html += '<div style="height:8px;background:#1a1f2b;border-radius:3px;overflow:hidden;">';
+            html += '<div id="vc-in-bar-' + e.id + '" style="height:100%;width:0%;background:#4ade80;border-radius:3px;transition:width 0.3s;"></div>';
             html += '</div></div>';
             html += '</div>';
             break;
