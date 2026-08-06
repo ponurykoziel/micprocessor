@@ -1,6 +1,7 @@
 (function() {
     var muted = false;
     var running = false;
+    var BROWSER_DEVICE = 'Browser (Web Audio API)';
     var MAX_HOLD = 8;
     var maxHold = {
         'in-peak':  { buf: new Array(MAX_HOLD).fill(-Infinity), idx: 0 },
@@ -96,6 +97,23 @@
     window.startPipeline = function() {
         var inputName = document.getElementById('input-device').value || '';
         var outputName = document.getElementById('output-device').value || '';
+
+        // Auto-request browser permissions when a browser device is selected.
+        // startWebAudio is defined in serverLive.html; it's a no-op on other pages.
+        var inputIsBrowser = (inputName === BROWSER_DEVICE);
+        var outputIsBrowser = (outputName === BROWSER_DEVICE);
+        if ((inputIsBrowser || outputIsBrowser) && typeof window.startWebAudio === 'function') {
+            var direction;
+            if (inputIsBrowser && outputIsBrowser) {
+                direction = 'both';
+            } else if (inputIsBrowser) {
+                direction = 'input';
+            } else {
+                direction = 'output';
+            }
+            window.startWebAudio(direction);
+        }
+
         post('/api/audio/start', { inputName: inputName, outputName: outputName }).then(function(data) {
             if (data.status === 'started' || data.status === 'already-running') {
                 setRunningState(true);

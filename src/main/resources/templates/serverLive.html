@@ -736,7 +736,7 @@ var webAudioSampleRate = 44100;
 var webAudioChannels = 1;
 var webAudioBufferSize = 1024;  // frames per chunk
 
-function startWebAudio(direction) {
+window.startWebAudio = function(direction) {
     if (webAudioWs && webAudioWs.readyState === WebSocket.OPEN) {
         log('Web Audio already connected', '#fbbf24');
         return;
