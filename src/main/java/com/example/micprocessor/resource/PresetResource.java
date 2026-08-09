@@ -14,9 +14,11 @@ import jakarta.ws.rs.core.Response;
 import org.jboss.logging.Logger;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Path("/api/presets")
@@ -61,6 +63,14 @@ public class PresetResource {
         }
         try {
             List<EffectSnapshot> snapshots = pipeline.getChainSnapshot();
+
+            // Guard against chain effect loops before persisting
+            try {
+                validateNoChainLoops(snapshots);
+            } catch (IllegalArgumentException e) {
+                return Response.status(409).entity(Map.of("error", e.getMessage())).build();
+            }
+
             String chainJson = objectMapper.writeValueAsString(snapshots);
             Preset p = Preset.create(name.trim(), pipeline.getVolume(), pipeline.isMuted(), chainJson);
             p.persist();
@@ -147,5 +157,68 @@ public class PresetResource {
     private static String capitalize(String s) {
         if (s == null || s.isEmpty()) return s;
         return s.substring(0, 1).toUpperCase() + s.substring(1);
+    }
+
+    // ── Chain effect loop detection ─────────────────────────────────
+
+    /**
+     * Validate that the given snapshots contain no chain-effect reference loops.
+     * <p>
+     * A loop exists if following chain-preset references from any snapshot
+     * eventually leads back to a preset already visited on the current path.
+     * </p>
+     *
+     * @throws IllegalArgumentException if a loop is detected
+     */
+    static void validateNoChainLoops(List<EffectSnapshot> snapshots) {
+        // Collect all preset IDs referenced by chain effects in these snapshots
+        Set<String> allReferenced = collectAllChainPresetIds(snapshots);
+        // For each referenced preset, walk its chain to detect cycles
+        for (String presetId : allReferenced) {
+            walkChainTree(presetId, new HashSet<>());
+        }
+    }
+
+    /**
+     * Recursively walk the chain tree starting from a preset ID,
+     * detecting if any chain effect references a preset already on the current path.
+     */
+    private static void walkChainTree(String presetId, Set<String> visited) {
+        if (!visited.add(presetId)) {
+            throw new IllegalArgumentException(
+                "Loop detected: preset chain references cycle back to \"" + presetId + "\"");
+        }
+        Preset p = Preset.findById(presetId);
+        if (p == null || p.chainJson == null || p.chainJson.isBlank()) return;
+        try {
+            // We need an ObjectMapper — use a local one since we're in a static context
+            ObjectMapper mapper = new ObjectMapper();
+            List<EffectSnapshot> inner = mapper.readValue(
+                p.chainJson, new TypeReference<List<EffectSnapshot>>() {});
+            for (String childId : collectAllChainPresetIds(inner)) {
+                walkChainTree(childId, visited);
+            }
+        } catch (IllegalArgumentException e) {
+            throw e; // re-throw loop detection
+        } catch (Exception e) {
+            // If we can't parse the chain JSON, skip — not a loop issue
+        }
+    }
+
+    /**
+     * Recursively collect all preset IDs referenced by chain effects in the given snapshots.
+     */
+    private static Set<String> collectAllChainPresetIds(List<EffectSnapshot> snapshots) {
+        Set<String> ids = new HashSet<>();
+        for (EffectSnapshot s : snapshots) {
+            if ("chain".equals(s.type()) && s.chainPresetId() != null && !s.chainPresetId().isBlank()) {
+                ids.add(s.chainPresetId());
+            }
+            // Recurse into inner chains
+            if (!s.innerChain().isEmpty()) {
+                ids.addAll(collectAllChainPresetIds(s.innerChain()));
+            }
+        }
+        return ids;
     }
 }
