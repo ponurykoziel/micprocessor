@@ -96,7 +96,16 @@ public class PluggableAudioPipeline implements AudioPipeline {
         if (running.get()) return;
 
         try {
-            AudioFormatSpec fmt = AudioFormatSpec.cdQuality();
+            // Determine sample rate: use browser's handshake rate if available,
+            // otherwise default to CD quality (44.1 kHz).
+            float sampleRate = 44100f;
+            if (webRegistry != null) {
+                double handshakeRate = webRegistry.getHandshakeSampleRate();
+                if (handshakeRate > 0) {
+                    sampleRate = (float) handshakeRate;
+                }
+            }
+            AudioFormatSpec fmt = AudioFormatSpec.of(sampleRate);
             activeFormat = fmt;
 
             // Resolve source: Web or JVM

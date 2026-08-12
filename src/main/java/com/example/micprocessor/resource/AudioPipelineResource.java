@@ -3,6 +3,7 @@ package com.example.micprocessor.resource;
 import com.example.micprocessor.audio.*;
 import com.example.micprocessor.domain.Preset;
 import com.example.micprocessor.service.LogService;
+import com.example.micprocessor.websocket.WebAudioSessionRegistry;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.security.RolesAllowed;
@@ -27,6 +28,9 @@ public class AudioPipelineResource {
 
     @Inject
     ObjectMapper objectMapper;
+
+    @Inject
+    WebAudioSessionRegistry webRegistry;
 
     @GET
     @Path("/devices")
@@ -424,6 +428,42 @@ public class AudioPipelineResource {
             }
         }
         return false;
+    }
+
+    // ── Web Audio buffer health ────────────────────────────────────
+
+    @GET
+    @Path("/web-audio/stats")
+    public Response webAudioStats() {
+        Map<String, Object> stats = new LinkedHashMap<>();
+
+        // Direction
+        boolean hasInput = webRegistry.getInputSession() != null;
+        boolean hasOutput = webRegistry.getOutputSession() != null;
+        String direction;
+        if (hasInput && hasOutput) {
+            direction = "both";
+        } else if (hasInput) {
+            direction = "input";
+        } else if (hasOutput) {
+            direction = "output";
+        } else {
+            direction = "none";
+        }
+        stats.put("direction", direction);
+
+        // Input buffer
+        stats.put("inputBufferMs", webRegistry.getInputBufferedMs());
+        stats.put("inputOverflowCount", webRegistry.getInputOverflowCount());
+
+        // Output buffer
+        stats.put("outputBufferMs", webRegistry.getOutputBufferedMs());
+        stats.put("outputOverflowCount", webRegistry.getOutputOverflowCount());
+
+        // Handshake sample rate
+        stats.put("handshakeSampleRate", webRegistry.getHandshakeSampleRate());
+
+        return Response.ok(stats).build();
     }
 
     @GET

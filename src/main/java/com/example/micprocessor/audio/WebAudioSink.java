@@ -1,24 +1,16 @@
 package com.example.micprocessor.audio;
 
 import com.example.micprocessor.websocket.WebAudioSessionRegistry;
-import jakarta.websocket.Session;
-import org.jboss.logging.Logger;
-
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 
 /**
  * Audio sink that pushes float32 PCM to a browser via WebSocket.
  * <p>
- * Processed samples are serialized as little-endian float32 and sent
- * as binary WebSocket frames. If the WebSocket is closed or the send
- * buffer is full, samples are silently dropped (no backpressure —
- * the pipeline must keep running).
+ * Processed samples are pushed into the registry's output buffer
+ * and drained inline on the pipeline thread. The registry handles
+ * buffering, padding, and WebSocket send.
  * </p>
  */
 public class WebAudioSink implements AudioSink {
-
-    private static final Logger LOG = Logger.getLogger(WebAudioSink.class);
 
     private final WebAudioSessionRegistry registry;
     private AudioFormatSpec format;
@@ -53,17 +45,11 @@ public class WebAudioSink implements AudioSink {
     public void write(float[] buffer, int count) {
         if (!running) return;
 
-        Session session = registry.getOutputSession();
-        if (session == null || !session.isOpen()) return;
+        // Push into the registry's output buffer (handles padding)
+        registry.pushOutput(buffer);
 
-        try {
-            ByteBuffer bb = ByteBuffer.allocate(count * 4);
-            bb.order(ByteOrder.LITTLE_ENDIAN);
-            bb.asFloatBuffer().put(buffer, 0, count);
-            session.getAsyncRemote().sendBinary(bb);
-        } catch (Exception e) {
-            LOG.debugf("WebAudioSink send failed: %s", e.getMessage());
-        }
+        // Drain inline — sends up to 2 frames to the browser
+        registry.drainOutput();
     }
 
     @Override

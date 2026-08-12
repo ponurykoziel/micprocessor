@@ -5,20 +5,25 @@ import com.example.micprocessor.websocket.WebAudioSessionRegistry;
 /**
  * Audio source that reads float32 PCM from a browser via WebSocket.
  * <p>
- * Samples arrive on the WebSocket thread and are pushed into a
- * concurrent ring buffer. The pipeline thread polls from this buffer.
- * If the buffer runs dry, the source sleeps briefly to avoid a
- * busy-wait spin loop — the pipeline must keep running but shouldn't
- * burn CPU when no browser has connected yet.
+ * Samples arrive on the WebSocket thread and are pushed into an
+ * {@link AdaptiveJitterBuffer} in the registry. The pipeline thread
+ * reads from this buffer. On underflow, the last valid frame is
+ * repeated (last-frame repeat for clock drift compensation) instead
+ * of sleeping or returning silence.
  * </p>
  */
 public class WebAudioSource implements AudioSource {
 
-    private static final int NO_DATA_SLEEP_MS = 10;
+    private static final int FRAME_SIZE = 1024;
+    private static final int BUFFER_CAPACITY = 8;
+    private static final long MAX_AGE_MS = 1000;
 
     private final WebAudioSessionRegistry registry;
     private AudioFormatSpec format;
     private boolean running;
+
+    /** Last valid frame read from the buffer, for clock-drift repeat. */
+    private float[] lastFrame;
 
     public WebAudioSource(WebAudioSessionRegistry registry) {
         this.registry = registry;
@@ -49,23 +54,23 @@ public class WebAudioSource implements AudioSource {
     public int read(float[] buffer) {
         if (!running) return -1;
 
-        float[] chunk = registry.pollInput();
-        if (chunk == null) {
-            // No browser connected yet — sleep to avoid busy-wait spin.
-            // The user must click "🎤 Grant Mic" (or "🔗 Both") to open
-            // a WebSocket and start streaming audio from the browser.
-            try {
-                Thread.sleep(NO_DATA_SLEEP_MS);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return -1;
-            }
-            // Output silence while waiting
-            for (int i = 0; i < buffer.length; i++) {
-                buffer[i] = 0f;
-            }
-            return buffer.length;
+        AdaptiveJitterBuffer jb = registry.getInputBuffer();
+        float[] chunk = jb.read();
+
+        // Check if we got silence (all zeros) — underflow
+        boolean isSilence = true;
+        for (float v : chunk) {
+            if (v != 0f) { isSilence = false; break; }
         }
+
+        if (isSilence && lastFrame != null) {
+            // Clock drift: buffer is empty, repeat last valid frame
+            chunk = lastFrame;
+        } else if (!isSilence) {
+            // Valid frame — remember it for future repeats
+            lastFrame = chunk;
+        }
+        // If isSilence && lastFrame == null: first call, no data yet — output silence
 
         int frames = Math.min(chunk.length, buffer.length);
         System.arraycopy(chunk, 0, buffer, 0, frames);

@@ -1,4 +1,4 @@
-package com.example.micprocessor.vc.client;
+package com.example.micprocessor.audio;
 
 import java.util.concurrent.locks.ReentrantLock;
 

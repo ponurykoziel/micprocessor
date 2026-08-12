@@ -3,85 +3,128 @@
       th:replace="~{layout :: layout(title='VC Server', activePath='/ui/vc', content=~{::#page-content})}">
 <body>
 <div id="page-content">
-    <!-- ── Server status card ─────────────────────────────────── -->
-    <div class="grid grid-2" style="margin-bottom: 16px;">
-        <div class="card">
-            <div class="card-body">
-                <h2>Server</h2>
-                <div class="stat" id="vc-status">—</div>
-                <div class="muted small" id="vc-detail">Loading…</div>
-                <div style="margin-top:10px;display:flex;gap:8px;">
-                    <button id="btn-vc-start" class="btn btn-primary" onclick="vcStart()" disabled>▶ Start</button>
-                    <button id="btn-vc-stop" class="btn btn-danger" onclick="vcStop()" disabled>⏹ Stop</button>
+    <!-- ── Tab bar ────────────────────────────────────────────── -->
+    <div class="tab-bar" style="display:flex;gap:0;margin-bottom:16px;border-bottom:2px solid #1a1f2b;">
+        <button class="tab-btn active" data-tab="overview" onclick="switchTab('overview')" style="padding:8px 20px;background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;border-bottom:2px solid transparent;margin-bottom:-2px;">Overview</button>
+        <button class="tab-btn" data-tab="rooms" onclick="switchTab('rooms')" style="padding:8px 20px;background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;border-bottom:2px solid transparent;margin-bottom:-2px;">Rooms</button>
+        <button class="tab-btn" data-tab="users" onclick="switchTab('users')" style="padding:8px 20px;background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;border-bottom:2px solid transparent;margin-bottom:-2px;">Users</button>
+    </div>
+
+    <!-- ── Overview tab ───────────────────────────────────────── -->
+    <div id="tab-overview" class="tab-content">
+        <div class="grid grid-2" style="margin-bottom: 16px;">
+            <div class="card">
+                <div class="card-body">
+                    <h2>Server</h2>
+                    <div class="stat" id="vc-status">—</div>
+                    <div class="muted small" id="vc-detail">Loading…</div>
+                    <div style="margin-top:10px;display:flex;gap:8px;">
+                        <button id="btn-vc-start" class="btn btn-primary" onclick="vcStart()" disabled>▶ Start</button>
+                        <button id="btn-vc-stop" class="btn btn-danger" onclick="vcStop()" disabled>⏹ Stop</button>
+                    </div>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-body">
+                    <h2>Config</h2>
+                    <div class="muted small" id="vc-config">—</div>
                 </div>
             </div>
         </div>
+
+        <!-- Event log -->
+        <h2 class="section-title">Event Log</h2>
         <div class="card">
             <div class="card-body">
-                <h2>Config</h2>
-                <div class="muted small" id="vc-config">—</div>
+                <div id="vc-events" style="background:#0c1016; border-radius:8px; padding:10px 14px; max-height:40vh; overflow-y:auto; font-family:monospace; font-size:12px; line-height:1.6; color:#8899aa;">
+                    <span class="muted">Loading…</span>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- ── Sessions ───────────────────────────────────────────── -->
-    <h2 class="section-title">Clients</h2>
-    <div class="card" style="margin-bottom: 16px;">
-        <div class="card-body">
-            <table class="table" style="width:100%;">
-                <thead>
-                    <tr>
-                        <th>Client ID</th>
-                        <th>Nickname</th>
-                        <th>Room</th>
-                        <th>Muted</th>
-                        <th>Playout</th>
-                        <th>Last Heartbeat</th>
-                    </tr>
-                </thead>
-                <tbody id="vc-sessions">
-                    <tr><td colspan="6" class="muted">No clients connected</td></tr>
-                </tbody>
-            </table>
+    <!-- ── Rooms tab ──────────────────────────────────────────── -->
+    <div id="tab-rooms" class="tab-content" style="display:none;">
+        <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;">
+            <input type="text" id="new-room-name" placeholder="Room name" style="width:200px;">
+            <button class="btn btn-primary" onclick="createRoom()">+ Create Room</button>
+        </div>
+        <div id="vc-rooms-list">
+            <span class="muted">Loading…</span>
+        </div>
+
+        <!-- Routes section -->
+        <h2 class="section-title" style="margin-top:24px;">Room-to-Room Routes</h2>
+        <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap;">
+            <select id="route-source" style="width:140px;font-size:12px;"><option value="">Source room…</option></select>
+            <span style="color:var(--muted);">→</span>
+            <select id="route-target" style="width:140px;font-size:12px;"><option value="">Target room…</option></select>
+            <input type="range" id="route-level" min="0" max="100" value="100" style="width:80px;" title="Send level" oninput="document.getElementById('route-level-val').textContent=this.value+'%'">
+            <span id="route-level-val" style="font-size:11px;color:var(--muted);min-width:30px;">100%</span>
+            <button class="btn btn-primary" onclick="addRoute()">+ Add Route</button>
+            <span id="route-cycle-warn" style="color:#f87171;font-size:11px;display:none;">⚠ Would create a cycle</span>
+        </div>
+        <div id="vc-routes-list">
+            <span class="muted">No routes configured</span>
         </div>
     </div>
 
-    <!-- ── Rooms ──────────────────────────────────────────────── -->
-    <h2 class="section-title">Rooms</h2>
-    <div class="card" style="margin-bottom: 16px;">
-        <div class="card-body">
-            <table class="table" style="width:100%;">
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Name</th>
-                        <th>Participants</th>
-                        <th>Volume</th>
-                    </tr>
-                </thead>
-                <tbody id="vc-rooms">
-                    <tr><td colspan="4" class="muted">No rooms</td></tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-    <!-- ── Event log ──────────────────────────────────────────── -->
-    <h2 class="section-title">Event Log</h2>
-    <div class="card">
-        <div class="card-body">
-            <div id="vc-events" style="background:#0c1016; border-radius:8px; padding:10px 14px; max-height:40vh; overflow-y:auto; font-family:monospace; font-size:12px; line-height:1.6; color:#8899aa;">
-                <span class="muted">Loading…</span>
+    <!-- ── Users tab ──────────────────────────────────────────── -->
+    <div id="tab-users" class="tab-content" style="display:none;">
+        <div class="card">
+            <div class="card-body">
+                <table class="table" style="width:100%;">
+                    <thead>
+                        <tr>
+                            <th>Nickname</th>
+                            <th>Room</th>
+                            <th>Connected</th>
+                            <th>Heartbeat</th>
+                            <th>Address</th>
+                            <th>Muted</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="vc-users-table">
+                        <tr><td colspan="7" class="muted">No users connected</td></tr>
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>
 
 <script>
+var currentTab = 'overview';
+var lastEventCount = 0;
+var expandedRooms = {};
+
 function esc(s) { return s ? s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') : ''; }
 
-var lastEventCount = 0;
+// ── Tab switching ──────────────────────────────────────────────
+
+function switchTab(tab) {
+    currentTab = tab;
+    document.querySelectorAll('.tab-btn').forEach(function(b) {
+        b.classList.toggle('active', b.getAttribute('data-tab') === tab);
+        b.style.color = b.getAttribute('data-tab') === tab ? 'var(--primary)' : 'var(--muted)';
+        b.style.borderBottomColor = b.getAttribute('data-tab') === tab ? 'var(--primary)' : 'transparent';
+    });
+    document.querySelectorAll('.tab-content').forEach(function(d) {
+        d.style.display = 'none';
+    });
+    document.getElementById('tab-' + tab).style.display = 'block';
+    refresh();
+}
+
+// ── Refresh ────────────────────────────────────────────────────
 
 function refresh() {
+    if (currentTab === 'overview') refreshOverview();
+    else if (currentTab === 'rooms') { refreshRooms(); loadRoutes(); populateRouteDropdowns(); }
+    else if (currentTab === 'users') refreshUsers();
+}
+
+function refreshOverview() {
     // Status
     fetch('/api/vc/status').then(function(r) { return r.json(); }).then(function(d) {
         var statusEl = document.getElementById('vc-status');
@@ -118,46 +161,6 @@ function refresh() {
             'Playout predelay: ' + (cfg.playoutPredelayFrames || 3) + ' frames';
     }).catch(function() {});
 
-    // Sessions
-    fetch('/api/vc/sessions').then(function(r) { return r.json(); }).then(function(sessions) {
-        var tbody = document.getElementById('vc-sessions');
-        if (!sessions || sessions.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="muted">No clients connected</td></tr>';
-            return;
-        }
-        var html = '';
-        sessions.forEach(function(s) {
-            html += '<tr>';
-            html += '<td><code>' + esc(s.clientId) + '</code></td>';
-            html += '<td>' + esc(s.nickname) + '</td>';
-            html += '<td>' + esc(s.room) + '</td>';
-            html += '<td>' + (s.muted ? '🔇 Muted' : '🔊 Live') + '</td>';
-            html += '<td>' + (s.playoutReady ? '✅ ' + s.playoutBuffered : '⏳ ' + s.playoutBuffered) + '</td>';
-            html += '<td>' + (s.lastHeartbeatSec != null ? s.lastHeartbeatSec.toFixed(1) + 's ago' : '—') + '</td>';
-            html += '</tr>';
-        });
-        tbody.innerHTML = html;
-    }).catch(function() {});
-
-    // Rooms (with volume)
-    fetch('/api/vc/rooms/volumes').then(function(r) { return r.json(); }).then(function(rooms) {
-        var tbody = document.getElementById('vc-rooms');
-        if (!rooms || rooms.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" class="muted">No rooms</td></tr>';
-            return;
-        }
-        var html = '';
-        rooms.forEach(function(r) {
-            html += '<tr>';
-            html += '<td><code>' + esc(r.id) + '</code></td>';
-            html += '<td>' + esc(r.name) + '</td>';
-            html += '<td>' + (r.participantCount || 0) + '</td>';
-            html += '<td>' + renderVolumeBar(r.peakDb, r.peakHistory) + '</td>';
-            html += '</tr>';
-        });
-        tbody.innerHTML = html;
-    }).catch(function() {});
-
     // Events
     fetch('/api/vc/events').then(function(r) { return r.json(); }).then(function(events) {
         if (!events || events.length === lastEventCount) return;
@@ -172,6 +175,7 @@ function refresh() {
             else if (e.category === 'room') catColor = '#60a5fa';
             else if (e.category === 'connection') catColor = '#fbbf24';
             else if (e.category === 'server') catColor = '#c084fc';
+            else if (e.category === 'session') catColor = '#f87171';
             line.innerHTML = '<span style="color:#556677;">' + t + '</span>  ' +
                 '<span style="color:' + catColor + ';">[' + esc(e.category) + ']</span> ' +
                 '<span style="color:#8899aa;">' + esc(e.detail) + '</span>';
@@ -181,13 +185,203 @@ function refresh() {
     }).catch(function() {});
 }
 
+function refreshRooms() {
+    fetch('/api/vc/rooms/volumes').then(function(r) { return r.json(); }).then(function(rooms) {
+        var container = document.getElementById('vc-rooms-list');
+        if (!rooms || rooms.length === 0) {
+            container.innerHTML = '<div class="card"><div class="card-body"><span class="muted">No rooms</span></div></div>';
+            return;
+        }
+        var html = '';
+        rooms.forEach(function(r) {
+            var isExpanded = expandedRooms[r.id] === true;
+            html += '<div class="card" style="margin-bottom:8px;">';
+            html += '<div class="card-body" style="padding:10px 14px;">';
+            // Header row
+            html += '<div style="display:flex;align-items:center;gap:12px;cursor:pointer;" onclick="toggleRoom(\'' + r.id + '\')">';
+            html += '<span style="font-weight:600;min-width:20px;">' + (isExpanded ? '▼' : '▶') + '</span>';
+            html += '<span style="font-weight:600;flex:1;">' + esc(r.name) + '</span>';
+            html += '<span class="muted small" style="min-width:60px;">' + (r.participantCount || 0) + ' users</span>';
+            html += renderVolumeBar(r.peakDb, r.peakHistory);
+            html += '<button class="btn-small btn-danger" onclick="event.stopPropagation();deleteRoom(\'' + r.id + '\',\'' + esc(r.name) + '\')" ' + (r.participantCount > 0 ? 'disabled title="Room has participants"' : 'title="Delete room"') + '>✕</button>';
+            html += '</div>';
+
+            // Expanded detail
+            if (isExpanded) {
+                html += '<div style="margin-top:10px;padding-top:10px;border-top:1px solid #1a1f2b;">';
+                html += '<div class="muted small" style="margin-bottom:6px;">Room ID: <code>' + esc(r.id) + '</code></div>';
+                if (r.participants && r.participants.length > 0) {
+                    html += '<table class="table" style="width:100%;font-size:12px;">';
+                    html += '<thead><tr><th>Nickname</th><th>Muted</th><th>Playout</th></tr></thead>';
+                    html += '<tbody>';
+                    r.participants.forEach(function(p) {
+                        html += '<tr>';
+                        html += '<td>' + esc(p) + '</td>';
+                        html += '<td>—</td>';
+                        html += '<td>—</td>';
+                        html += '</tr>';
+                    });
+                    html += '</tbody></table>';
+                } else {
+                    html += '<span class="muted small">No participants</span>';
+                }
+
+                // Room effect chain
+                html += '<div style="margin-top:10px;padding-top:10px;border-top:1px solid #1a1f2b;">';
+                html += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">';
+                html += '<span class="muted small" style="font-weight:600;">Effects</span>';
+                html += '<select id="room-effect-type-' + r.id + '" style="font-size:11px;width:120px;">';
+                html += '<option value="gain">Gain</option><option value="eq">EQ</option>';
+                html += '<option value="distortion">Distortion</option><option value="compressor">Compressor</option>';
+                html += '<option value="limiter">Limiter</option><option value="delay">Delay</option>';
+                html += '<option value="noisegate">Noise Gate</option><option value="phaser">Phaser</option>';
+                html += '<option value="reverb">Reverb</option><option value="chorus">Chorus</option>';
+                html += '<option value="bitcrusher">Bitcrusher</option><option value="ringmod">Ring Mod</option>';
+                html += '<option value="phaseinvert">Phase Invert</option><option value="twincomp">Twin Comp</option>';
+                html += '<option value="pitchshift">Pitch Shift</option>';
+                html += '</select>';
+                html += '<button class="btn-small btn-primary" onclick="addRoomEffect(\'' + r.id + '\')">+ Add</button>';
+                html += '</div>';
+                html += '<div id="room-chain-' + r.id + '" style="display:flex;flex-wrap:wrap;gap:6px;min-height:20px;">';
+                html += '<span class="muted small">Loading effects…</span>';
+                html += '</div>';
+                html += '</div>';
+
+                html += '</div>';
+            }
+
+            html += '</div></div>';
+        });
+        container.innerHTML = html;
+    }).catch(function() {});
+}
+
+function refreshUsers() {
+    fetch('/api/vc/sessions').then(function(r) { return r.json(); }).then(function(sessions) {
+        var tbody = document.getElementById('vc-users-table');
+        if (!sessions || sessions.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" class="muted">No users connected</td></tr>';
+            return;
+        }
+        var html = '';
+        sessions.forEach(function(s) {
+            var connectedAgo = '';
+            if (s.connectedSince) {
+                var since = new Date(s.connectedSince);
+                var now = new Date();
+                var diffMin = Math.floor((now - since) / 60000);
+                connectedAgo = diffMin < 1 ? 'just now' : diffMin + 'm ago';
+            }
+            html += '<tr>';
+            html += '<td><strong>' + esc(s.nickname) + '</strong><br><code style="font-size:10px;">' + esc(s.clientId) + '</code></td>';
+            html += '<td>' + (s.roomName ? esc(s.roomName) + ' <span class="muted small">(' + esc(s.roomId) + ')</span>' : '—') + '</td>';
+            html += '<td>' + connectedAgo + '</td>';
+            html += '<td>' + (s.lastHeartbeatMs != null ? (s.lastHeartbeatMs / 1000).toFixed(1) + 's ago' : '—') + '</td>';
+            html += '<td><code style="font-size:10px;">' + esc(s.remoteAddress || '—') + '</code></td>';
+            html += '<td>' + (s.muted ? '🔇' : '🔊') + '</td>';
+            html += '<td style="white-space:nowrap;">';
+            html += '<button class="btn-small btn-warning" onclick="muteUser(\'' + s.clientId + '\',' + s.muted + ')" title="' + (s.muted ? 'Unmute' : 'Mute') + '">' + (s.muted ? '🔊' : '🔇') + '</button> ';
+            html += '<button class="btn-small btn-danger" onclick="kickUser(\'' + s.clientId + '\',\'' + esc(s.nickname) + '\')" title="Kick">✕</button> ';
+            html += '<select onchange="moveUser(\'' + s.clientId + '\',this.value)" style="font-size:10px;width:80px;" title="Move to room">';
+            html += '<option value="">Move…</option>';
+            html += '</select>';
+            html += '</td>';
+            html += '</tr>';
+        });
+        tbody.innerHTML = html;
+
+        // Populate room dropdowns for move actions
+        fetch('/api/vc/rooms').then(function(r) { return r.json(); }).then(function(rooms) {
+            tbody.querySelectorAll('select').forEach(function(sel) {
+                var currentVal = sel.value;
+                sel.innerHTML = '<option value="">Move…</option>';
+                (rooms || []).forEach(function(r) {
+                    sel.innerHTML += '<option value="' + r.id + '">' + esc(r.name) + '</option>';
+                });
+                sel.value = currentVal;
+            });
+        }).catch(function() {});
+    }).catch(function() {});
+}
+
+// ── Room actions ────────────────────────────────────────────────
+
+function toggleRoom(roomId) {
+    expandedRooms[roomId] = !expandedRooms[roomId];
+    refreshRooms();
+}
+
+function createRoom() {
+    var name = document.getElementById('new-room-name').value.trim();
+    if (!name) { alert('Enter a room name'); return; }
+    fetch('/api/vc/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'name=' + encodeURIComponent(name)
+    }).then(function(r) { return r.json(); }).then(function() {
+        document.getElementById('new-room-name').value = '';
+        refreshRooms();
+    }).catch(function(err) {
+        alert('Failed to create room: ' + err.message);
+    });
+}
+
+function deleteRoom(roomId, name) {
+    if (!confirm('Delete room "' + name + '"? This cannot be undone.')) return;
+    fetch('/api/vc/rooms/' + roomId, { method: 'DELETE' }).then(function(r) {
+        if (r.status === 409) {
+            r.json().then(function(d) { alert(d.error); });
+            return;
+        }
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        refreshRooms();
+    }).catch(function(err) {
+        alert('Failed to delete room: ' + err.message);
+    });
+}
+
+// ── User actions ────────────────────────────────────────────────
+
+function kickUser(clientId, nickname) {
+    if (!confirm('Kick "' + nickname + '" from the server?')) return;
+    fetch('/api/vc/sessions/' + clientId + '/kick', { method: 'POST' }).then(function(r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        refreshUsers();
+    }).catch(function(err) {
+        alert('Failed to kick: ' + err.message);
+    });
+}
+
+function muteUser(clientId, currentlyMuted) {
+    var action = currentlyMuted ? 'unmute' : 'mute';
+    fetch('/api/vc/sessions/' + clientId + '/' + action, { method: 'POST' }).then(function(r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        refreshUsers();
+    }).catch(function(err) {
+        alert('Failed to ' + action + ': ' + err.message);
+    });
+}
+
+function moveUser(clientId, roomId) {
+    if (!roomId) return;
+    fetch('/api/vc/sessions/' + clientId + '/move', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'roomId=' + encodeURIComponent(roomId)
+    }).then(function(r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        refreshUsers();
+    }).catch(function(err) {
+        alert('Failed to move: ' + err.message);
+    });
+}
+
 // ── Volume bar + sparkline ─────────────────────────────────────
 
 function renderVolumeBar(peakDb, history) {
     if (peakDb == null || peakDb === -Infinity) {
         return '<span class="muted" style="font-size:11px;">—</span>';
     }
-    // Map dBFS to 0–100%: -60 dB = 0%, 0 dB = 100%
     var pct = Math.max(0, Math.min(100, Math.round((peakDb + 60) / 60 * 100)));
     var color = pct > 90 ? '#f87171' : pct > 70 ? '#fbbf24' : '#4ade80';
     var barHtml = '<div style="display:flex;align-items:center;gap:6px;">';
@@ -196,12 +390,9 @@ function renderVolumeBar(peakDb, history) {
     barHtml += '</div>';
     barHtml += '<span style="font-size:10px;color:' + color + ';width:40px;text-align:right;">' + (peakDb > -60 ? peakDb.toFixed(1) : '—') + ' dB</span>';
     barHtml += '</div>';
-
-    // Sparkline
     if (history && history.length > 1) {
         barHtml += renderSparkline(history);
     }
-
     return barHtml;
 }
 
@@ -224,7 +415,7 @@ function renderSparkline(history) {
 // ── Start/Stop ─────────────────────────────────────────────────
 
 function vcStart() {
-    fetch('/api/vc/start', { method: 'POST' }).then(function(r) { return r.json(); }).then(function(d) {
+    fetch('/api/vc/start', { method: 'POST' }).then(function(r) { return r.json(); }).then(function() {
         refresh();
     }).catch(function(err) {
         alert('Failed to start VC server: ' + err.message);
@@ -233,16 +424,190 @@ function vcStart() {
 
 function vcStop() {
     if (!confirm('Stop the VC server? All clients will be disconnected.')) return;
-    fetch('/api/vc/stop', { method: 'POST' }).then(function(r) { return r.json(); }).then(function(d) {
+    fetch('/api/vc/stop', { method: 'POST' }).then(function(r) { return r.json(); }).then(function() {
         refresh();
     }).catch(function(err) {
         alert('Failed to stop VC server: ' + err.message);
     });
 }
 
+// ── Room effect chain ──────────────────────────────────────────
+
+function addRoomEffect(roomId) {
+    var type = document.getElementById('room-effect-type-' + roomId).value;
+    fetch('/api/vc/rooms/' + roomId + '/chain/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'type=' + encodeURIComponent(type)
+    }).then(function(r) { return r.json(); }).then(function() {
+        loadRoomChain(roomId);
+    }).catch(function(err) {
+        alert('Failed to add effect: ' + err.message);
+    });
+}
+
+function removeRoomEffect(roomId, effectId) {
+    fetch('/api/vc/rooms/' + roomId + '/chain/' + effectId, { method: 'DELETE' }).then(function() {
+        loadRoomChain(roomId);
+    }).catch(function(err) {
+        alert('Failed to remove effect: ' + err.message);
+    });
+}
+
+function toggleRoomEffectBypass(roomId, effectId, currentBypass) {
+    fetch('/api/vc/rooms/' + roomId + '/chain/effects/' + effectId + '/bypass', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'bypass=' + (!currentBypass)
+    }).then(function() {
+        loadRoomChain(roomId);
+    }).catch(function(err) {
+        alert('Failed to toggle bypass: ' + err.message);
+    });
+}
+
+function loadRoomChain(roomId) {
+    fetch('/api/vc/rooms/' + roomId + '/chain').then(function(r) { return r.json(); }).then(function(effects) {
+        var container = document.getElementById('room-chain-' + roomId);
+        if (!container) return;
+        if (!effects || effects.length === 0) {
+            container.innerHTML = '<span class="muted small">No effects</span>';
+            return;
+        }
+        var html = '';
+        effects.forEach(function(e) {
+            var bypassed = e.bypassed;
+            html += '<div style="background:#0c1016;border:1px solid #1a1f2b;border-radius:6px;padding:6px 10px;font-size:11px;display:flex;align-items:center;gap:6px;">';
+            html += '<span style="font-weight:600;min-width:60px;">' + esc(e.type) + '</span>';
+            html += '<span style="color:' + (bypassed ? '#f87171' : '#4ade80') + ';font-size:10px;">' + (bypassed ? 'BYP' : 'ON') + '</span>';
+            html += '<button class="btn-small" style="font-size:10px;padding:2px 6px;" onclick="toggleRoomEffectBypass(\'' + roomId + '\',' + e.id + ',' + bypassed + ')" title="Toggle bypass">' + (bypassed ? '▶' : '⏸') + '</button>';
+            html += '<button class="btn-small btn-danger" style="font-size:10px;padding:2px 6px;" onclick="removeRoomEffect(\'' + roomId + '\',' + e.id + ')" title="Remove">✕</button>';
+            html += '</div>';
+        });
+        container.innerHTML = html;
+    }).catch(function() {});
+}
+
+// ── Room-to-room routes ────────────────────────────────────────
+
+function addRoute() {
+    var sourceId = document.getElementById('route-source').value;
+    var targetId = document.getElementById('route-target').value;
+    var level = parseInt(document.getElementById('route-level').value) / 100;
+    if (!sourceId || !targetId) { alert('Select source and target rooms'); return; }
+    if (sourceId === targetId) { alert('Cannot route a room to itself'); return; }
+
+    fetch('/api/vc/rooms/' + targetId + '/routes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'sourceId=' + encodeURIComponent(sourceId) + '&level=' + level
+    }).then(function(r) {
+        if (r.status === 409) {
+            r.json().then(function(d) { alert(d.error); });
+            return;
+        }
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        loadRoutes();
+    }).catch(function(err) {
+        alert('Failed to add route: ' + err.message);
+    });
+}
+
+function removeRoute(sourceId, targetId) {
+    fetch('/api/vc/rooms/' + targetId + '/routes/' + sourceId, { method: 'DELETE' }).then(function() {
+        loadRoutes();
+    }).catch(function(err) {
+        alert('Failed to remove route: ' + err.message);
+    });
+}
+
+function loadRoutes() {
+    fetch('/api/vc/routes').then(function(r) { return r.json(); }).then(function(routes) {
+        var container = document.getElementById('vc-routes-list');
+        if (!routes || routes.length === 0) {
+            container.innerHTML = '<span class="muted">No routes configured</span>';
+            return;
+        }
+        var html = '<table class="table" style="width:100%;font-size:12px;">';
+        html += '<thead><tr><th>Source</th><th>Target</th><th>Level</th><th>Actions</th></tr></thead><tbody>';
+        routes.forEach(function(rt) {
+            var pct = Math.round((rt.level || 0) * 100);
+            html += '<tr>';
+            html += '<td>' + esc(rt.sourceName) + ' <code style="font-size:10px;">' + esc(rt.sourceId) + '</code></td>';
+            html += '<td>' + esc(rt.targetName) + ' <code style="font-size:10px;">' + esc(rt.targetId) + '</code></td>';
+            html += '<td>' + pct + '%</td>';
+            html += '<td><button class="btn-small btn-danger" onclick="removeRoute(\'' + rt.sourceId + '\',\'' + rt.targetId + '\')">✕</button></td>';
+            html += '</tr>';
+        });
+        html += '</tbody></table>';
+        container.innerHTML = html;
+    }).catch(function() {});
+}
+
+function populateRouteDropdowns() {
+    fetch('/api/vc/rooms').then(function(r) { return r.json(); }).then(function(rooms) {
+        var sourceSel = document.getElementById('route-source');
+        var targetSel = document.getElementById('route-target');
+        var sourceVal = sourceSel.value;
+        var targetVal = targetSel.value;
+        var opts = '';
+        (rooms || []).forEach(function(r) {
+            opts += '<option value="' + r.id + '">' + esc(r.name) + '</option>';
+        });
+        sourceSel.innerHTML = '<option value="">Source room…</option>' + opts;
+        targetSel.innerHTML = '<option value="">Target room…</option>' + opts;
+        sourceSel.value = sourceVal;
+        targetSel.value = targetVal;
+    }).catch(function() {});
+}
+
+// Client-side cycle preview (BFS)
+function checkRouteCycle() {
+    var sourceId = document.getElementById('route-source').value;
+    var targetId = document.getElementById('route-target').value;
+    var warnEl = document.getElementById('route-cycle-warn');
+    if (!sourceId || !targetId || sourceId === targetId) {
+        warnEl.style.display = 'none';
+        return;
+    }
+    fetch('/api/vc/routes').then(function(r) { return r.json(); }).then(function(routes) {
+        var adj = {};
+        (routes || []).forEach(function(rt) {
+            if (!adj[rt.sourceId]) adj[rt.sourceId] = [];
+            adj[rt.sourceId].push(rt.targetId);
+        });
+        var visited = {};
+        var queue = [targetId];
+        visited[targetId] = true;
+        var wouldCycle = false;
+        while (queue.length > 0) {
+            var current = queue.shift();
+            var neighbors = adj[current] || [];
+            for (var i = 0; i < neighbors.length; i++) {
+                var next = neighbors[i];
+                if (next === sourceId) { wouldCycle = true; break; }
+                if (!visited[next]) {
+                    visited[next] = true;
+                    queue.push(next);
+                }
+            }
+            if (wouldCycle) break;
+        }
+        warnEl.style.display = wouldCycle ? 'inline' : 'none';
+    }).catch(function() {});
+}
+
 document.addEventListener('DOMContentLoaded', function() {
     refresh();
     setInterval(refresh, 2000);
+    // Populate route dropdowns and check for cycles on source/target change
+    populateRouteDropdowns();
+    document.getElementById('route-source').addEventListener('change', function() {
+        checkRouteCycle();
+    });
+    document.getElementById('route-target').addEventListener('change', function() {
+        checkRouteCycle();
+    });
 });
 </script>
 

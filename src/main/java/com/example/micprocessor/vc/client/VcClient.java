@@ -1,5 +1,6 @@
 package com.example.micprocessor.vc.client;
 
+import com.example.micprocessor.audio.AdaptiveJitterBuffer;
 import com.example.micprocessor.vc.protocol.VcFrame;
 import com.example.micprocessor.vc.transport.VcTransport;
 

@@ -55,6 +55,9 @@ public class WebAudioSocket {
             LOG.infof("WebSocket handshake: direction=%s, sampleRate=%.0f, channels=%d, session=%s",
                     direction, sampleRate, channels, session.getId());
 
+            // Store the browser's actual sample rate for the pipeline
+            registry.setHandshakeSampleRate(sampleRate);
+
             switch (direction) {
                 case "input":
                     registry.registerInput(session);

@@ -24,6 +24,11 @@ public final class AudioFormatSpec {
         return new AudioFormatSpec(44100f, 16, 1, true, false);
     }
 
+    /** Create a format with the given sample rate (16-bit mono). */
+    public static AudioFormatSpec of(float sampleRate) {
+        return new AudioFormatSpec(sampleRate, 16, 1, true, false);
+    }
+
     public float sampleRate()  { return sampleRate; }
     public int bitDepth()      { return bitDepth; }
     public int channels()      { return channels; }

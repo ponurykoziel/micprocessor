@@ -38,6 +38,7 @@ public class VcClientSession {
     private final AtomicInteger sendSeq = new AtomicInteger(0);
     private volatile boolean muted = false;
     private volatile long lastHeartbeat;
+    private final long connectedSince;
 
     /**
      * @param clientId server-assigned unique client ID
@@ -54,6 +55,7 @@ public class VcClientSession {
         this.transport = transport;
         this.playoutBuffer = new VcPlayoutBuffer(frameSize, playoutCapacity, playoutPredelayFrames);
         this.lastHeartbeat = System.currentTimeMillis();
+        this.connectedSince = System.currentTimeMillis();
     }
 
     /**
@@ -159,6 +161,20 @@ public class VcClientSession {
      */
     public long getLastHeartbeat() {
         return lastHeartbeat;
+    }
+
+    /**
+     * @return timestamp when this session was created (connected)
+     */
+    public long getConnectedSince() {
+        return connectedSince;
+    }
+
+    /**
+     * @return remote address from the transport
+     */
+    public String getRemoteAddress() {
+        return transport.getRemoteAddress();
     }
 
     /**

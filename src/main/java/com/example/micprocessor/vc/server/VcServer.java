@@ -16,10 +16,16 @@ import io.quarkus.runtime.ShutdownEvent;
 import jakarta.enterprise.event.Observes;
 
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -58,6 +64,12 @@ public class VcServer implements VcServerConnectionHandler {
     private final Map<String, VcRoom> rooms = new ConcurrentHashMap<>();
     private final Map<String, VcClientSession> sessions = new ConcurrentHashMap<>();
     private final AtomicInteger clientIdCounter = new AtomicInteger(0);
+
+    /** Room-to-room routing: key = "sourceId→targetId", value = 0.0–1.0 level. */
+    private final Map<String, Float> routeLevels = new ConcurrentHashMap<>();
+
+    /** Cached mix-sums from pass 1 of the tick, keyed by room ID. */
+    private final Map<String, float[]> roomMixSums = new ConcurrentHashMap<>();
 
     /** In-memory event log for the VC server status page. */
     private final List<Event> events = new CopyOnWriteArrayList<>();
@@ -144,13 +156,62 @@ public class VcServer implements VcServerConnectionHandler {
     // ── Tick scheduler ─────────────────────────────────────────────
 
     /**
-     * One tick of the server: mix and broadcast for all rooms, then check heartbeats.
+     * Two-pass tick: pass 1 computes and caches mix-sums, pass 2 injects
+     * routed audio, applies room effects, and broadcasts.
      */
     private void tick() {
         try {
-            // Mix and broadcast for all rooms
+            int frameSamples = config.getFrameSamples();
+
+            // ── Pass 1: compute mix-sums for all rooms ──────────────
             for (VcRoom room : rooms.values()) {
-                room.mixAndBroadcast();
+                float[] mixSum = computeMixSum(room);
+                if (mixSum != null) {
+                    roomMixSums.put(room.getId(), mixSum);
+                } else {
+                    roomMixSums.remove(room.getId());
+                }
+            }
+
+            // ── Pass 2: inject routes, apply effects, broadcast ────
+            // Snapshot routes for this tick (thread-safe)
+            Map<String, Float> routesSnapshot = new HashMap<>(routeLevels);
+
+            for (VcRoom room : rooms.values()) {
+                float[] mixSum = roomMixSums.get(room.getId());
+                if (mixSum == null) {
+                    mixSum = new float[frameSamples];
+                }
+
+                // Inject routed audio from other rooms
+                float[] injected = new float[frameSamples];
+                boolean hasInjected = false;
+                for (var entry : routesSnapshot.entrySet()) {
+                    String[] parts = entry.getKey().split("→", 2);
+                    if (parts.length != 2) continue;
+                    String sourceId = parts[0];
+                    String targetId = parts[1];
+                    if (!targetId.equals(room.getId())) continue;
+
+                    float level = entry.getValue();
+                    float[] sourceMix = roomMixSums.get(sourceId);
+                    if (sourceMix != null) {
+                        for (int j = 0; j < frameSamples; j++) {
+                            injected[j] += sourceMix[j] * level;
+                        }
+                        hasInjected = true;
+                    }
+                }
+
+                // Merge injected audio into mix sum
+                if (hasInjected) {
+                    for (int j = 0; j < frameSamples; j++) {
+                        mixSum[j] += injected[j];
+                    }
+                }
+
+                // Broadcast with the augmented mix sum
+                room.mixAndBroadcastWithMixSum(mixSum);
             }
 
             // Heartbeat monitoring — check for timed-out sessions
@@ -165,6 +226,31 @@ public class VcServer implements VcServerConnectionHandler {
         } catch (Exception e) {
             LOG.errorf(e, "VC tick error");
         }
+    }
+
+    /**
+     * Compute the mix-sum for a room (pass 1). Returns null if the room
+     * has no active participants.
+     */
+    private float[] computeMixSum(VcRoom room) {
+        if (room.getParticipantCount() == 0) return null;
+
+        int frameSamples = config.getFrameSamples();
+        float[] mixSum = new float[frameSamples];
+        boolean hasAudio = false;
+
+        for (VcClientSession p : room.getParticipants()) {
+            if (p.isMuted()) continue;
+            float[] frame = p.getNextFrame();
+            if (frame != null) {
+                for (int j = 0; j < frameSamples; j++) {
+                    mixSum[j] += frame[j];
+                }
+                hasAudio = true;
+            }
+        }
+
+        return hasAudio ? mixSum : null;
     }
 
     // ── Connection handling ────────────────────────────────────────
@@ -457,6 +543,181 @@ public class VcServer implements VcServerConnectionHandler {
 
     public List<Event> getEvents() {
         return Collections.unmodifiableList(new ArrayList<>(events));
+    }
+
+    // ── Room management (REST) ─────────────────────────────────────
+
+    /**
+     * Create a new room.
+     *
+     * @param name room name
+     * @return the created room
+     */
+    public VcRoom createRoom(String name) {
+        String roomId = UUID.randomUUID().toString().substring(0, 8);
+        VcRoom room = new VcRoom(roomId, name, config.getFrameSamples());
+        rooms.put(roomId, room);
+        LOG.infof("VC: room created — id=%s, name=%s", roomId, name);
+        event("room", "created", "Room '" + name + "' created (" + roomId + ")");
+        return room;
+    }
+
+    /**
+     * Delete a room. Refuses if the room has participants.
+     *
+     * @param roomId the room ID to delete
+     * @return true if deleted, false if not found
+     * @throws IllegalStateException if the room has participants
+     */
+    public boolean deleteRoom(String roomId) {
+        VcRoom room = rooms.get(roomId);
+        if (room == null) return false;
+        if (room.getParticipantCount() > 0) {
+            throw new IllegalStateException("Room has " + room.getParticipantCount() + " participant(s) — cannot delete");
+        }
+        rooms.remove(roomId);
+        LOG.infof("VC: room deleted — id=%s, name=%s", roomId, room.getName());
+        event("room", "deleted", "Room '" + room.getName() + "' deleted (" + roomId + ")");
+        return true;
+    }
+
+    // ── Session management (REST) ──────────────────────────────────
+
+    /**
+     * Get a session by client ID.
+     *
+     * @param clientId the client ID
+     * @return the session, or null if not found
+     */
+    public VcClientSession getSession(String clientId) {
+        return sessions.get(clientId);
+    }
+
+    /**
+     * Kick a session by client ID.
+     *
+     * @param clientId the client ID
+     * @return true if kicked, false if not found
+     */
+    public boolean kickSession(String clientId) {
+        VcClientSession session = sessions.get(clientId);
+        if (session == null) return false;
+        LOG.infof("VC: kicking session %s (%s)", session.getNickname(), clientId);
+        event("session", "kicked", session.getNickname() + " (" + clientId + ") kicked");
+        cleanupSession(session);
+        return true;
+    }
+
+    // ── Room-to-room routing ────────────────────────────────────────
+
+    /**
+     * Add a route from one room to another with a given level.
+     *
+     * @param sourceId source room ID
+     * @param targetId target room ID
+     * @param level    send level 0.0–1.0
+     * @throws IllegalArgumentException if self-loop or cycle detected
+     */
+    public void addRoute(String sourceId, String targetId, float level) {
+        if (sourceId.equals(targetId)) {
+            throw new IllegalArgumentException("Self-loop not allowed: " + sourceId + " → " + targetId);
+        }
+        if (!rooms.containsKey(sourceId)) {
+            throw new IllegalArgumentException("Source room not found: " + sourceId);
+        }
+        if (!rooms.containsKey(targetId)) {
+            throw new IllegalArgumentException("Target room not found: " + targetId);
+        }
+        if (level < 0f || level > 1f) {
+            throw new IllegalArgumentException("Level must be 0.0–1.0, got " + level);
+        }
+
+        // BFS loop detection: can targetId reach sourceId via existing routes?
+        if (wouldCreateCycle(sourceId, targetId)) {
+            throw new IllegalArgumentException(
+                    "Cycle detected: adding " + sourceId + " → " + targetId
+                    + " would create a loop");
+        }
+
+        String key = sourceId + "→" + targetId;
+        routeLevels.put(key, level);
+        LOG.infof("VC: route added — %s → %s (level=%.2f)", sourceId, targetId, level);
+        event("route", "added", sourceId + " → " + targetId + " (level=" + String.format("%.2f", level) + ")");
+    }
+
+    /**
+     * Remove a route from source to target.
+     *
+     * @param sourceId source room ID
+     * @param targetId target room ID
+     * @return true if removed, false if not found
+     */
+    public boolean removeRoute(String sourceId, String targetId) {
+        String key = sourceId + "→" + targetId;
+        Float removed = routeLevels.remove(key);
+        if (removed != null) {
+            LOG.infof("VC: route removed — %s → %s", sourceId, targetId);
+            event("route", "removed", sourceId + " → " + targetId);
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Get all routes where the given room is the target.
+     *
+     * @param targetId target room ID
+     * @return map of sourceId → level
+     */
+    public Map<String, Float> getRoutesTo(String targetId) {
+        Map<String, Float> result = new LinkedHashMap<>();
+        for (var entry : routeLevels.entrySet()) {
+            String[] parts = entry.getKey().split("→", 2);
+            if (parts.length == 2 && parts[1].equals(targetId)) {
+                result.put(parts[0], entry.getValue());
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Get all routes (for monitoring).
+     *
+     * @return map of "sourceId→targetId" → level
+     */
+    public Map<String, Float> getAllRoutes() {
+        return new LinkedHashMap<>(routeLevels);
+    }
+
+    /**
+     * BFS check: would adding sourceId → targetId create a cycle?
+     * Starting from targetId, follow all outgoing routes. If sourceId
+     * is reachable, the new route would create a cycle.
+     */
+    private boolean wouldCreateCycle(String sourceId, String targetId) {
+        Set<String> visited = new HashSet<>();
+        Deque<String> queue = new ArrayDeque<>();
+        queue.add(targetId);
+        visited.add(targetId);
+
+        while (!queue.isEmpty()) {
+            String current = queue.poll();
+            for (var entry : routeLevels.entrySet()) {
+                String[] parts = entry.getKey().split("→", 2);
+                if (parts.length != 2) continue;
+                if (parts[0].equals(current)) {
+                    String next = parts[1];
+                    if (next.equals(sourceId)) {
+                        return true; // cycle!
+                    }
+                    if (!visited.contains(next)) {
+                        visited.add(next);
+                        queue.add(next);
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     // ── Accessors (for testing/monitoring) ─────────────────────────

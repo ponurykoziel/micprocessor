@@ -58,6 +58,16 @@
         <!-- Populated by JS from /api/audio/chain -->
     </div>
 
+    <!-- ── Web Audio buffer health status bar ─────────────────── -->
+    <div id="web-audio-stats" class="card" style="margin-top:12px;display:none;">
+        <div class="card-body" style="padding:8px 12px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:12px;">
+            <span id="wa-direction" style="font-weight:600;"></span>
+            <span>Buf: <span id="wa-in-buf">—</span> in / <span id="wa-out-buf">—</span> out</span>
+            <span>Drop: <span id="wa-in-drop">0</span> in / <span id="wa-out-drop">0</span> out</span>
+            <span id="wa-sample-rate" class="muted"></span>
+        </div>
+    </div>
+
 <script>
 var effectSizes = {};  // effectId → {w, h} in grid units
 
@@ -728,13 +738,15 @@ fetch('/api/presets').then(function(r) { return r.json(); }).then(function(prese
 // ── Web Audio (browser mic/speakers) ────────────────────────
 
 var webAudioCtx = null;
-var webAudioInputNode = null;   // ScriptProcessorNode for capture
-var webAudioOutputNode = null;  // ScriptProcessorNode for playback
+var webAudioInputNode = null;   // AudioWorkletNode or ScriptProcessorNode for capture
+var webAudioOutputNode = null;  // AudioWorkletNode or ScriptProcessorNode for playback
 var webAudioWs = null;
 var webAudioDirection = null;   // 'input', 'output', or 'both'
-var webAudioSampleRate = 44100;
+var webAudioSampleRate = 44100;  // will be updated from audioCtx.sampleRate
 var webAudioChannels = 1;
-var webAudioBufferSize = 1024;  // frames per chunk
+var webAudioBufferSize = 1024;  // frames per chunk — must match AdaptiveJitterBuffer frame size
+var webAudioWorkletReady = false; // true if AudioWorklet module loaded successfully
+var webAudioInputStream = null;  // MediaStream from getUserMedia
 
 window.startWebAudio = function(direction) {
     if (webAudioWs && webAudioWs.readyState === WebSocket.OPEN) {
@@ -752,7 +764,12 @@ window.startWebAudio = function(direction) {
 
     webAudioWs.onopen = function() {
         log('Web Audio WS connected', '#4ade80');
-        // Send handshake
+        // Read the browser's actual sample rate (browsers ignore the
+        // constructor parameter and use the hardware rate).
+        if (webAudioCtx) {
+            webAudioSampleRate = webAudioCtx.sampleRate;
+        }
+        // Send handshake with the actual sample rate
         webAudioWs.send(JSON.stringify({
             sampleRate: webAudioSampleRate,
             channels: webAudioChannels,
@@ -775,16 +792,20 @@ window.startWebAudio = function(direction) {
             return;
         }
         // Binary: float32 PCM from server (output direction)
-        if (webAudioOutputNode && (direction === 'output' || direction === 'both')) {
+        if ((direction === 'output' || direction === 'both')) {
             var floats = new Float32Array(evt.data);
-            // Push to output buffer
-            if (!webAudioOutputBuffer) webAudioOutputBuffer = [];
-            for (var i = 0; i < floats.length; i++) {
-                webAudioOutputBuffer.push(floats[i]);
-            }
-            // Cap buffer to prevent runaway latency
-            while (webAudioOutputBuffer.length > webAudioSampleRate * 2) {
-                webAudioOutputBuffer.shift();
+            if (webAudioWorkletReady && webAudioOutputNode) {
+                // AudioWorklet path: post frame to output worklet
+                webAudioOutputNode.port.postMessage(floats);
+            } else {
+                // ScriptProcessorNode fallback: push to JS array buffer
+                if (!webAudioOutputBuffer) webAudioOutputBuffer = [];
+                for (var i = 0; i < floats.length; i++) {
+                    webAudioOutputBuffer.push(floats[i]);
+                }
+                while (webAudioOutputBuffer.length > webAudioSampleRate * 2) {
+                    webAudioOutputBuffer.shift();
+                }
             }
         }
     };
@@ -806,50 +827,113 @@ function setupWebAudioNodes(direction) {
     try {
         webAudioCtx = new (window.AudioContext || window.webkitAudioContext)({sampleRate: webAudioSampleRate});
 
-        if (direction === 'input' || direction === 'both') {
-            navigator.mediaDevices.getUserMedia({audio: {sampleRate: webAudioSampleRate, channelCount: webAudioChannels, echoCancellation: false, noiseSuppression: false, autoGainControl: false}})
-                .then(function(stream) {
-                    var source = webAudioCtx.createMediaStreamSource(stream);
-                    webAudioInputNode = webAudioCtx.createScriptProcessor(webAudioBufferSize, webAudioChannels, 1);
-                    webAudioInputNode.onaudioprocess = function(e) {
-                        if (!webAudioWs || webAudioWs.readyState !== WebSocket.OPEN) return;
-                        var input = e.inputBuffer.getChannelData(0);
-                        var buf = new ArrayBuffer(input.length * 4);
-                        var view = new DataView(buf);
-                        for (var i = 0; i < input.length; i++) {
-                            view.setFloat32(i * 4, input[i], true); // little-endian
-                        }
-                        try { webAudioWs.send(buf); } catch(ignored) {}
-                    };
-                    source.connect(webAudioInputNode);
-                    webAudioInputNode.connect(webAudioCtx.destination); // monitor locally
-                    log('🎤 Browser mic active', '#4ade80');
-                    updateWebAudioButtons();
+        // Try AudioWorklet first, fall back to ScriptProcessorNode
+        var hasWorklet = !!(window.AudioWorklet && webAudioCtx.audioWorklet);
+
+        if (hasWorklet) {
+            webAudioCtx.audioWorklet.addModule('/audio-worklet.js')
+                .then(function() {
+                    webAudioWorkletReady = true;
+                    log('AudioWorklet loaded', '#4ade80');
+                    setupWithWorklet(direction);
                 })
                 .catch(function(err) {
-                    log('Mic access denied: ' + err.message, '#f87171');
+                    log('AudioWorklet unavailable, using fallback: ' + err.message, '#fbbf24');
+                    webAudioWorkletReady = false;
+                    setupWithScriptProcessor(direction);
                 });
-        }
-
-        if (direction === 'output' || direction === 'both') {
-            webAudioOutputNode = webAudioCtx.createScriptProcessor(webAudioBufferSize, 1, webAudioChannels);
-            webAudioOutputNode.onaudioprocess = function(e) {
-                var output = e.outputBuffer.getChannelData(0);
-                var available = Math.min(output.length, webAudioOutputBuffer.length);
-                for (var i = 0; i < available; i++) {
-                    output[i] = webAudioOutputBuffer.shift();
-                }
-                // Zero-fill remainder
-                for (var i = available; i < output.length; i++) {
-                    output[i] = 0;
-                }
-            };
-            webAudioOutputNode.connect(webAudioCtx.destination);
-            log('🔊 Browser output active', '#4ade80');
-            updateWebAudioButtons();
+        } else {
+            log('AudioWorklet not supported, using ScriptProcessorNode fallback', '#fbbf24');
+            webAudioWorkletReady = false;
+            setupWithScriptProcessor(direction);
         }
     } catch(e) {
         log('Web Audio setup failed: ' + e.message, '#f87171');
+    }
+}
+
+function setupWithWorklet(direction) {
+    var needsInput = (direction === 'input' || direction === 'both');
+    var needsOutput = (direction === 'output' || direction === 'both');
+
+    var micPromise = needsInput
+        ? navigator.mediaDevices.getUserMedia({audio: {sampleRate: webAudioSampleRate, channelCount: webAudioChannels, echoCancellation: false, noiseSuppression: false, autoGainControl: false}})
+        : Promise.resolve(null);
+
+    micPromise.then(function(stream) {
+        if (stream) {
+            webAudioInputStream = stream;
+            var source = webAudioCtx.createMediaStreamSource(stream);
+            webAudioInputNode = new AudioWorkletNode(webAudioCtx, 'audio-input-processor');
+            webAudioInputNode.port.onmessage = function(e) {
+                if (!webAudioWs || webAudioWs.readyState !== WebSocket.OPEN) return;
+                var frame = e.data;
+                var buf = new ArrayBuffer(frame.length * 4);
+                var view = new DataView(buf);
+                for (var i = 0; i < frame.length; i++) {
+                    view.setFloat32(i * 4, frame[i], true); // little-endian
+                }
+                try { webAudioWs.send(buf); } catch(ignored) {}
+            };
+            source.connect(webAudioInputNode);
+            webAudioInputNode.connect(webAudioCtx.destination); // monitor locally
+            log('🎤 Browser mic active (AudioWorklet)', '#4ade80');
+        }
+
+        if (needsOutput) {
+            webAudioOutputNode = new AudioWorkletNode(webAudioCtx, 'audio-output-processor');
+            webAudioOutputNode.connect(webAudioCtx.destination);
+            log('🔊 Browser output active (AudioWorklet)', '#4ade80');
+        }
+
+        updateWebAudioButtons();
+    }).catch(function(err) {
+        log('Mic access denied: ' + err.message, '#f87171');
+    });
+}
+
+function setupWithScriptProcessor(direction) {
+    if (direction === 'input' || direction === 'both') {
+        navigator.mediaDevices.getUserMedia({audio: {sampleRate: webAudioSampleRate, channelCount: webAudioChannels, echoCancellation: false, noiseSuppression: false, autoGainControl: false}})
+            .then(function(stream) {
+                webAudioInputStream = stream;
+                var source = webAudioCtx.createMediaStreamSource(stream);
+                webAudioInputNode = webAudioCtx.createScriptProcessor(webAudioBufferSize, webAudioChannels, 1);
+                webAudioInputNode.onaudioprocess = function(e) {
+                    if (!webAudioWs || webAudioWs.readyState !== WebSocket.OPEN) return;
+                    var input = e.inputBuffer.getChannelData(0);
+                    var buf = new ArrayBuffer(input.length * 4);
+                    var view = new DataView(buf);
+                    for (var i = 0; i < input.length; i++) {
+                        view.setFloat32(i * 4, input[i], true); // little-endian
+                    }
+                    try { webAudioWs.send(buf); } catch(ignored) {}
+                };
+                source.connect(webAudioInputNode);
+                webAudioInputNode.connect(webAudioCtx.destination); // monitor locally
+                log('🎤 Browser mic active (ScriptProcessor)', '#4ade80');
+                updateWebAudioButtons();
+            })
+            .catch(function(err) {
+                log('Mic access denied: ' + err.message, '#f87171');
+            });
+    }
+
+    if (direction === 'output' || direction === 'both') {
+        webAudioOutputNode = webAudioCtx.createScriptProcessor(webAudioBufferSize, 1, webAudioChannels);
+        webAudioOutputNode.onaudioprocess = function(e) {
+            var output = e.outputBuffer.getChannelData(0);
+            var available = Math.min(output.length, webAudioOutputBuffer.length);
+            for (var i = 0; i < available; i++) {
+                output[i] = webAudioOutputBuffer.shift();
+            }
+            for (var i = available; i < output.length; i++) {
+                output[i] = 0;
+            }
+        };
+        webAudioOutputNode.connect(webAudioCtx.destination);
+        log('🔊 Browser output active (ScriptProcessor)', '#4ade80');
+        updateWebAudioButtons();
     }
 }
 
@@ -862,11 +946,16 @@ function teardownWebAudioNodes() {
         try { webAudioOutputNode.disconnect(); } catch(e) {}
         webAudioOutputNode = null;
     }
+    if (webAudioInputStream) {
+        try { webAudioInputStream.getTracks().forEach(function(t) { t.stop(); }); } catch(e) {}
+        webAudioInputStream = null;
+    }
     if (webAudioCtx) {
         try { webAudioCtx.close(); } catch(e) {}
         webAudioCtx = null;
     }
     webAudioOutputBuffer = [];
+    webAudioWorkletReady = false;
     updateWebAudioButtons();
 }
 
@@ -901,9 +990,7 @@ function updateWebAudioButtons() {
     }
 }
 
-log('Page ready.', '#fbbf24');
 
-// ── VC meter refresh (every 500ms, no full re-render) ──────────
 setInterval(function() {
     fetch('/api/audio/chain').then(function(r) { return r.json(); }).then(function(chain) {
         chain.forEach(function(e) {

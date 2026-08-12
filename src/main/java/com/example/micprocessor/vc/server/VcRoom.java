@@ -1,5 +1,6 @@
 package com.example.micprocessor.vc.server;
 
+import com.example.micprocessor.audio.EffectChain;
 import com.example.micprocessor.audio.MeterEngine;
 import com.example.micprocessor.vc.protocol.VcFrame;
 
@@ -34,6 +35,9 @@ public class VcRoom {
     private final Set<VcClientSession> participants = ConcurrentHashMap.newKeySet();
     private final int frameSize;
 
+    /** Per-room effect chain — same pluggable pipeline as the main audio chain. */
+    private final EffectChain roomChain = new EffectChain();
+
     // ── Metering ────────────────────────────────────────────────────
     private final MeterEngine meter = new MeterEngine();
     private final List<Double> peakHistory = Collections.synchronizedList(new ArrayList<>());
@@ -50,6 +54,7 @@ public class VcRoom {
         this.id = id;
         this.name = name;
         this.frameSize = frameSize;
+        this.roomChain.setSampleRate(48000.0);
     }
 
     // ── Participant management ─────────────────────────────────────
@@ -102,11 +107,10 @@ public class VcRoom {
     // ── Mix-minus broadcast ────────────────────────────────────────
 
     /**
-     * Perform one tick of mix-minus mixing and broadcast.
+     * Perform one tick of mix-minus mixing and broadcast (single-pass version).
      * <p>
-     * This is called by the tick scheduler every tick interval (default 10 ms).
-     * Each participant's audio is pulled from their {@link VcPlayoutBuffer},
-     * which smooths out bursty frame arrival.
+     * This is the original single-pass method. When room-to-room routing is
+     * active, use {@link #mixAndBroadcastWithMixSum(float[])} instead.
      * </p>
      */
     public void mixAndBroadcast() {
@@ -114,14 +118,63 @@ public class VcRoom {
             return;
         }
 
-        // 1. Pull one frame from each participant's playout buffer
-        //    (null = not ready yet or underrun — skip in mix)
-        float[][] frames = new float[participants.size()][];
         VcClientSession[] sessionArray = participants.toArray(new VcClientSession[0]);
-
         float[] mixSum = new float[frameSize];
+        float[][] frames = new float[sessionArray.length][];
+        int activeCount = pullFrames(sessionArray, frames, mixSum);
+
+        // Feed the full mix sum into the room meter
+        feedMeter(mixSum, activeCount);
+
+        // Broadcast mix-minus to each participant
+        broadcastMixMinus(sessionArray, frames, mixSum, activeCount);
+    }
+
+    /**
+     * Perform mix-minus broadcast using a pre-computed mix-sum (from the
+     * two-pass tick with room-to-room routing). The mixSum already includes
+     * routed audio from other rooms.
+     *
+     * @param mixSum pre-computed mix sum (may include routed audio)
+     */
+    public void mixAndBroadcastWithMixSum(float[] mixSum) {
+        if (participants.isEmpty()) {
+            return;
+        }
+
+        VcClientSession[] sessionArray = participants.toArray(new VcClientSession[0]);
+        float[][] frames = new float[sessionArray.length][];
         int activeCount = 0;
 
+        // Pull frames to know who contributed (for mix-minus subtraction)
+        for (int i = 0; i < sessionArray.length; i++) {
+            VcClientSession p = sessionArray[i];
+            if (p.isMuted()) {
+                frames[i] = null;
+                continue;
+            }
+            float[] frame = p.getNextFrame();
+            frames[i] = frame;
+            if (frame != null) {
+                activeCount++;
+            }
+        }
+
+        // Feed the augmented mix sum into the room meter
+        feedMeter(mixSum, activeCount);
+
+        // Broadcast mix-minus to each participant
+        broadcastMixMinus(sessionArray, frames, mixSum, activeCount);
+    }
+
+    /**
+     * Pull one frame from each participant's playout buffer and accumulate
+     * into the mix sum.
+     *
+     * @return number of active (non-null, non-muted) frames
+     */
+    private int pullFrames(VcClientSession[] sessionArray, float[][] frames, float[] mixSum) {
+        int activeCount = 0;
         for (int i = 0; i < sessionArray.length; i++) {
             VcClientSession p = sessionArray[i];
             if (p.isMuted()) {
@@ -137,8 +190,11 @@ public class VcRoom {
                 activeCount++;
             }
         }
+        return activeCount;
+    }
 
-        // Feed the full mix sum into the room meter
+    /** Feed the mix sum into the room meter and snapshot periodically. */
+    private void feedMeter(float[] mixSum, int activeCount) {
         if (activeCount > 0) {
             meter.feed(mixSum, frameSize);
             meterSampleCount += frameSize;
@@ -154,10 +210,13 @@ public class VcRoom {
                 meterSampleCount = 0;
             }
         }
+    }
 
-        // 2. For each participant, compute mix-minus (sum minus own frame)
-        // 3. Hard clip to [-1.0, 1.0]
-        // 4. Send individual mix
+    /**
+     * For each participant, compute mix-minus, apply room effects, clip, and send.
+     */
+    private void broadcastMixMinus(VcClientSession[] sessionArray, float[][] frames,
+                                   float[] mixSum, int activeCount) {
         for (int i = 0; i < sessionArray.length; i++) {
             VcClientSession p = sessionArray[i];
             float[] mixMinus = new float[frameSize];
@@ -175,15 +234,19 @@ public class VcRoom {
                 }
             }
 
+            // Apply room effect chain (clone first — process() is in-place)
+            float[] processed = java.util.Arrays.copyOf(mixMinus, frameSize);
+            roomChain.process(processed, frameSize);
+
             // Hard clip
             for (int j = 0; j < frameSize; j++) {
-                if (mixMinus[j] > 1.0f) mixMinus[j] = 1.0f;
-                else if (mixMinus[j] < -1.0f) mixMinus[j] = -1.0f;
+                if (processed[j] > 1.0f) processed[j] = 1.0f;
+                else if (processed[j] < -1.0f) processed[j] = -1.0f;
             }
 
             // Send individual mix
             try {
-                p.sendOutput(mixMinus);
+                p.sendOutput(processed);
             } catch (Exception e) {
                 LOG.warnf("VC: send failure to %s in room '%s': %s",
                         p.getNickname(), name, e.getMessage());
@@ -213,6 +276,11 @@ public class VcRoom {
 
     public String getName() {
         return name;
+    }
+
+    /** @return the per-room effect chain */
+    public EffectChain getRoomChain() {
+        return roomChain;
     }
 
     @Override
